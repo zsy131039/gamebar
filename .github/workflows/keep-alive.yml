@@ -1,0 +1,22 @@
+name: 同桌岛 Render 健康检查
+on:
+  schedule:
+    - cron: '7,19,31,43,55 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: render-health
+  cancel-in-progress: true
+jobs:
+  ping:
+    if: vars.RENDER_HEALTH_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 请求公开健康检查地址
+        env:
+          ENDPOINT: ${{ vars.RENDER_HEALTH_URL }}
+        shell: bash
+        run: |
+          [[ "$ENDPOINT" =~ ^https://[a-z0-9-]+\.onrender\.com/health$ ]] || exit 1
+          curl --fail --silent --show-error --max-time 85 --proto '=https' "$ENDPOINT"

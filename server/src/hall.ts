@@ -1,0 +1,352 @@
+import {
+  GRACE_SECONDS,
+  LIMIT_SECONDS,
+  TABLES,
+  checkReputation,
+  games,
+  seats,
+  type Account,
+  type Action,
+  type Game,
+  type Lobby,
+  type Seat,
+  type Summary,
+  type Table,
+} from '../../shared/src/protocol.ts'
+import { Five, requireRule, type Outcome } from './games/board.ts'
+import { Go } from './games/go.ts'
+import { Chess } from './games/chess.ts'
+import { Landlord } from './games/cards.ts'
+import { Store, friendly, type Settlement } from './store.ts'
+export { GRACE_SECONDS }
+const engines = { five: Five, go: Go, chess: Chess, cards: Landlord }
+type Link = { sessionId: string; send: (name: string, payload: unknown) => void }
+type Member = {
+  id: string
+  account: Account
+  link: Link | null
+  session: string
+  desk?: Desk
+  watch: boolean
+  busy: boolean
+}
+class Desk {
+  id: number
+  game: Game | null = null
+  ai = false
+  people: Member[] = []
+  participants: string[] = []
+  engine?: Five | Go | Chess | Landlord
+  match: string | null = null
+  start = 0
+  until = 0
+  timer?: ReturnType<typeof setTimeout>
+  result = ''
+  pending?: Settlement
+  constructor(id: number) {
+    this.id = id
+  }
+  get players() {
+    return this.people.filter((m) => !m.watch)
+  }
+  get host() {
+    return this.players[0]
+  }
+  get size() {
+    return this.players.length + Number(this.ai)
+  }
+  summary(): Summary {
+    return {
+      id: this.id,
+      game: this.game,
+      ai: this.ai,
+      players: this.size,
+      watchers: this.people.length - this.players.length,
+      host: this.host?.account.name,
+      playing: !!this.match,
+    }
+  }
+  update() {
+    const people: Seat[] = this.people.map((m) => {
+      const { id, name, badge, look } = m.account
+      return { id, name, badge, look, online: !!m.link, watch: m.watch }
+    })
+    for (const m of this.people) {
+      const table: Table = {
+        ...this.summary(),
+        people,
+        state: this.engine?.view(m.watch ? -1 : this.participants.indexOf(m.id)) ?? null,
+        match: this.match,
+        until: this.until,
+        settling: !!this.pending,
+        result: this.result,
+        aiSource: this.engine instanceof Go && this.ai ? this.engine.source : '',
+      }
+      m.link?.send('table', { ...table, now: Date.now() })
+    }
+  }
+}
+export class Hall {
+  members = new Map<string, Member>()
+  desks = Array.from({ length: TABLES }, (_, i) => new Desk(i + 1))
+  store: Store
+  max: number
+  constructor(store: Store, max = 50) {
+    this.store = store
+    this.max = max
+  }
+  async connect(link: Link, id: string) {
+    requireRule(this.members.size < this.max || this.members.has(id), '大厅已满，请稍后再试，已有座位可重连')
+    const account = await this.store.account(id)
+    requireRule(!this.members.has(id), '账号已在线或正在保座，请回原标签页重连，或等待 90 秒')
+    requireRule(this.members.size < this.max, '大厅已满，请稍后再试，已有座位可重连')
+    this.members.set(id, { link, session: link.sessionId, account, id, watch: false, busy: false })
+    link.send('account', account)
+    link.send('table', null)
+    this.lobby()
+  }
+  lobby() {
+    const rooms = this.desks.map((d) => d.summary())
+    const online = [...this.members.values()].filter((m) => m.link).length
+    for (const { account, link } of this.members.values()) {
+      if (!link) continue
+      const state: Lobby = {
+        rooms,
+        online,
+        max: this.max,
+        friends: account.friends
+          .filter((f) => f.relation === 'friend' && this.members.get(f.id)?.link)
+          .map((f) => f.id),
+      }
+      link.send('lobby', state)
+    }
+  }
+  session(link: Link) {
+    return [...this.members.values()].find((m) => m.session === link.sessionId)
+  }
+  drop(link: Link) {
+    const m = this.session(link)
+    if (!m || m.link !== link) return
+    m.link = null
+    m.desk?.update()
+    this.lobby()
+  }
+  resume(link: Link) {
+    const m = this.session(link)
+    requireRule(m, '座位已过期')
+    m.link = link
+    link.send('account', m.account)
+    if (m.desk) m.desk.update()
+    else link.send('table', null)
+    this.lobby()
+    void this.refresh(m)
+  }
+  disconnect(link: Link) {
+    const m = this.session(link)
+    if (!m || (m.link && m.link !== link)) return
+    m.link = null
+    this.leave(m)
+    this.members.delete(m.id)
+    this.lobby()
+  }
+  async reviewChanged(id: string) {
+    const m = this.members.get(id)
+    if (m) {
+      await this.refresh(m)
+      m.link?.send('notice', '信誉记录已更新，可在记录中查看')
+    }
+  }
+  async refresh(m: Member) {
+    try {
+      m.account = await this.store.account(m.id)
+      m.link?.send('account', m.account)
+    } catch {
+      m.link?.send('notice', '资料同步失败，请稍后刷新')
+    }
+  }
+  async action(link: Link, a: Action) {
+    const m = this.session(link)
+    if (!m || m.link !== link) return
+    if (m.busy) {
+      link.send('notice', '上一次操作还在处理，请稍等')
+      return
+    }
+    m.busy = true
+    try {
+      requireRule(a && typeof a === 'object', '无效操作')
+      const d = m.desk
+      if (a.type === 'join') {
+        requireRule(
+          !this.desks.some((t) => t.pending?.players.some((p) => p.uid === m.id)),
+          '上局正在结算，请稍后入座',
+        )
+        requireRule(!d && Number.isInteger(a.id) && this.desks[a.id - 1], '请选择空闲桌或等待中的桌子')
+        const score = await this.store.reputation(m.id)
+        if (m.link !== link) return
+        const desk = this.desks[a.id - 1]
+        const game = desk.game ?? a.game
+        requireRule(typeof game === 'string' && Object.hasOwn(games, game), '请选择玩法')
+        checkReputation(game, score)
+        requireRule(!desk.pending, '正在结算，请稍候')
+        if (!desk.game) {
+          requireRule(!a.watch, '这桌还没有玩家，请先开桌')
+          desk.game = game
+          desk.ai = game === 'go' && a.ai === true
+        } else requireRule(!a.game, '这桌刚被选走，请重新选座')
+        if (a.watch) {
+          requireRule(desk.people.length - desk.players.length < 4 - seats(game), '观战席已满，请选其他桌')
+        } else requireRule(!desk.match && desk.size < seats(game), '对战席已满，可观战或选择其他桌')
+        m.desk = desk
+        m.watch = !!a.watch
+        desk.people.push(m)
+        desk.update()
+        this.lobby()
+      } else if (a.type === 'leave') {
+        this.leave(m)
+      } else if (a.type === 'start') {
+        requireRule(d?.game && d.host === m && !d.match, '请等待房主开局')
+        const players = d.players,
+          game = d.game
+        requireRule(d.size === seats(game), '对战席坐满后即可开始')
+        await Promise.all(players.map(async (p) => checkReputation(game, await this.store.reputation(p.id))))
+        requireRule(
+          m.desk === d && d.host === m && !d.match && players.every((p, i) => p === d.players[i] && p.link),
+          '座位有变化，请等玩家到齐',
+        )
+        d.participants = players.map((p) => p.id)
+        d.engine = new engines[game]()
+        d.start = Date.now()
+        d.until = d.start + LIMIT_SECONDS * 1000
+        d.match = crypto.randomUUID()
+        d.result = ''
+        d.timer = setTimeout(() => this.timeout(d), LIMIT_SECONDS * 1000)
+        d.update()
+        this.lobby()
+      } else if (a.type === 'play') {
+        requireRule(d && d.engine && d.match && a.match === d.match && !d.pending, '本局已结束')
+        if (Date.now() >= d.until) {
+          this.timeout(d)
+          return
+        }
+        requireRule(
+          a.step === d.engine.b.step && d.players[d.engine.b.turn] === m,
+          '还没轮到你，观战席不能出手',
+        )
+        requireRule(a.move && typeof a.move === 'object', '操作无效')
+        const result = d.engine.play(a.move)
+        if (result) this.end(d, result)
+        else {
+          d.update()
+          if (d.ai && d.engine instanceof Go) void this.bot(d, d.engine)
+        }
+      } else if (a.type === 'search') {
+        link.send('results', await this.store.search(m.id, a.name))
+      } else {
+        if (a.type !== 'refresh') {
+          const notice = await this.store.change(m.id, a)
+          link.send('notice', notice)
+          if (a.type === 'friend') {
+            const other = this.members.get(a.target)
+            if (other) await this.refresh(other)
+          }
+        }
+        await this.refresh(m)
+        m.desk?.update()
+        this.lobby()
+      }
+    } catch (e) {
+      link.send('notice', friendly(e))
+    } finally {
+      m.busy = false
+    }
+  }
+  async bot(d: Desk, go: Go) {
+    const match = d.match
+    await new Promise((resolve) => setTimeout(resolve, 420))
+    if (!match || match !== d.match || d.pending) return
+    const move = await go.ai(process.env.GO_AI_URL, process.env.GO_AI_KEY)
+    if (match !== d.match || d.pending) return
+    if (Date.now() >= d.until) return this.timeout(d)
+    const result = go.play(move)
+    if (result) this.end(d, result)
+    else d.update()
+  }
+  timeout(d: Desk) {
+    this.end(d, { winners: [], reason: '已到 60 分钟，平局' })
+  }
+  leave(m: Member) {
+    const d = m.desk
+    if (!d) return
+    if (!m.watch && d.match && !d.pending) {
+      if (Date.now() >= d.until) this.timeout(d)
+      else this.end(d, { winners: [], reason: m.account.name + ' 退出，其他玩家获得完成奖励' }, m)
+    }
+    d.people = d.people.filter((p) => p !== m)
+    m.desk = undefined
+    m.watch = false
+    m.link?.send('table', null)
+    if (!d.pending) this.resetEmpty(d)
+    d.update()
+    this.lobby()
+  }
+  resetEmpty(d: Desk) {
+    if (d.players.length) return
+    for (const m of d.people) {
+      m.link?.send('notice', '玩家已离席，已返回大厅')
+      m.link?.send('table', null)
+      m.desk = undefined
+      m.watch = false
+    }
+    d.people = []
+    d.game = null
+    d.ai = false
+    d.result = ''
+    d.engine = undefined
+  }
+  end(d: Desk, out: Outcome, quitter?: Member) {
+    if (!d.match || !d.game || d.pending) return
+    clearTimeout(d.timer)
+    const players = d.players.map((m, i) => ({
+      uid: m.id,
+      outcome: quitter
+        ? m === quitter
+          ? 'exit'
+          : 'complete'
+        : !out.winners.length
+          ? 'draw'
+          : out.winners.includes(i)
+            ? 'win'
+            : 'loss',
+    }))
+    const names = out.winners.map((i) => d.players[i]?.account.name ?? 'AI')
+    d.result = out.reason + (names.length ? ' · ' + names.join('、') + ' 获胜' : '')
+    d.pending = { id: d.match, room: d.id, game: d.game, ai: d.ai, start: d.start, reason: d.result, players }
+    d.update()
+    void this.commit(d)
+  }
+  async commit(d: Desk, attempt = 0) {
+    const pending = d.pending!
+    try {
+      await this.store.settle(pending)
+    } catch {
+      for (const m of d.people) m.link?.send('notice', '数据库暂时不可用，正在重试结算')
+      d.timer = setTimeout(() => void this.commit(d, attempt + 1), Math.min(30000, 1000 * 2 ** attempt))
+      return
+    }
+    d.match = null
+    d.pending = undefined
+    d.until = 0
+    this.resetEmpty(d)
+    d.update()
+    this.lobby()
+    await Promise.all(
+      pending.players.map(async (p) => {
+        const m = this.members.get(p.uid)
+        if (m) await this.refresh(m)
+      }),
+    )
+  }
+  shutdown() {
+    for (const d of this.desks) clearTimeout(d.timer)
+  }
+}

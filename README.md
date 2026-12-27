@@ -1,0 +1,134 @@
+# 同桌岛
+
+第一阶段提供十张四席桌，支持五子棋、围棋、中国象棋和斗地主。客户端由 GitHub Pages 提供，Render 只运行一个 Colyseus 服务。Supabase Auth 负责邮箱密码，PostgreSQL 保存所有长期数据。当前目录可独立运行本地测试，无需真实账号、项目地址或密钥。
+
+## 本机四人试玩
+
+在 Windows 文件夹内双击 `demo.cmd` 即可启动，无需先打开终端。启动器优先使用本机已有的 Codex Node 运行时，找不到时再尝试系统 Node。已配置 Node 和 pnpm 的环境也可以运行 `pnpm demo`。需要已安装依赖和 Chrome。等四个独立窗口依次进入大厅，分别扮演四位岛友，在其中一个窗口开桌，其余窗口选择入座或观战。也可以只用一个窗口选择围棋 AI。关闭全部试玩窗口后，临时数据随进程释放。请勿在试玩窗口输入真实密码。此入口仅供本机测试，不需要云端配置，不包含保活任务。
+
+## 先在本地验证
+
+使用 Node.js 24.14 或以上的 24.x 和 pnpm 11.25.0。在本目录打开 PowerShell。
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm check
+pnpm test
+pnpm build
+node tests/browser.ts
+```
+
+- 已安装依赖时可以直接从检查开始。类型检查覆盖前端、共享协议、服务端和测试。生产前端输出到 `client/dist`，支持仓库子路径。
+- `pnpm test` 用 PGlite 的临时 PostgreSQL 数据库模拟 `auth.users`、角色和 `auth.uid()`，实际执行三份迁移。另用临时证书启动只绑定回环地址的 HTTPS/WSS 服务，实测多客户端、满员、重连和对局。满员用例会有预期的 409 日志。
+- `node tests/browser.ts` 需要本机已安装 Chrome。Playwright 在独立浏览器上下文中模拟 Auth 响应，实际连接本机 Colyseus 和临时数据库。生成的桌面与手机截图在 `.test-output/`。测试结束关闭服务，不访问真实平台，不运行保活。
+- `pnpm dev` 预览登录页。没有联机配置时只显示同机试玩，可轮流操作或下围棋挑战 AI，不开放账号登录。需要联调时，在确认后将客户端公开参数放入 `client/.env.local`，让它连接已部署的 WSS 服务。生产服务用 `node server/src/index.ts`，本地调试服务用 `pnpm start` 读取根目录 `.env`，需由受信任的 TLS 反向代理提供 HTTPS/WSS。请勿改成明文连接。
+- 没有本地数据库文件、密码表或游客登录后门。测试替身位于 `tests/`，不会随 Pages 构建发布。根目录和客户端的 `.env.example` 只有字段名和默认人数。
+
+## 代码入口
+
+| 目录 | 负责内容 |
+| --- | --- |
+| `shared/src/protocol.ts` | 公共消息类型、桌数、席位、时限、信誉准入 |
+| `client/src/` | 登录、重连、大厅、游戏界面、好友、商店、设置、排行榜与记录 |
+| `server/src/network.ts`、`hall.ts` | Colyseus 身份、统一在线人数、十张逻辑桌、断线保座、结算 |
+| `server/src/games/` | 服务器裁判、发牌与按席位可见性、围棋引擎适配 |
+| `server/src/store.ts` | 参数化 SQL 查询和写入 |
+| `supabase/migrations/` | 分表、外键、RLS、注册触发器、结算、人工核实、商店、好友与账号视图 |
+| `.github/workflows/`、`render.yaml` | Pages 发布、远端健康检查、单服务配置模板 |
+
+## 第一阶段规则
+
+- 首位入座者选玩法并成为房主，玩家到齐后点开始。棋类两人对战、两人观战，围棋可用白方 AI 占一个对战席。斗地主三人对战、一人观战。观众只收到公开信息，底牌叫分后才公开。对局结束可以再来一局，玩家全部离开后空桌可以重新选玩法。
+- 五子棋为 15 路自由规则。围棋为 9 路中国数子法，白方加 3.5，禁止自杀和重复全局局面。**双方要先提净死子**，连续两次停手后按现有盘面数子，无自动死活裁判。象棋有蹩马腿、塞象眼、将帅照面、将死、困毙和长将判定。单方长将判负，其他三次重复按和棋处理，未实现赛事级复杂长捉裁决。斗地主使用 54 张牌，无癞子，1–3 分叫分，全员不叫则重新发牌。炸弹、火箭影响出牌大小，不改变已确认的统一积分规则。
+- 每局由服务端计时 3600 秒，超时和棋。登录后同一账号只能占一个连接名额。页面用 `sessionStorage` 保存账号编号、roomId、tableId、sessionId 和轮换重连令牌。指数退避，掉线保座 90 秒，期间占用名额。刷新请保留原标签页。观战和等候时离开不记退出。
+- 真人完成 +10，胜方额外 +5。AI 对局只给完成奖励。玩家主动退出或重连过期会立即结束该局，退出者 0 分，其余真人 +10。观众不参与结算。消费只改变可用余额，榜单按累计获得积分显示前 50 名。最近记录显示 20 场。
+- 信誉分初始 90，范围 0–120。完成 +3 并重置连续退出计数。连续前 3 场退出不扣，从第 4 场开始每场扣 10。举报只允许同局玩家在记录中提交，人工核实后前两次警告，之后每次核实将分数降至最多 30，低于 30 不回升。同局同一被举报人只处罚一次。每次真实变动都有明细。
+- 购买、装备、个人资料、好友关系及成就均写入 Supabase。首次完成、首胜、完成十局、信誉满分可解锁对应徽章。初始皮肤和角色、示例商品与价格在第一份迁移中，可以按需调整。当前使用可替换的 SVG 头像。操作提示音可开关，音乐开关保存个人偏好，本阶段未附背景音乐。
+- 结算调用单个 PostgreSQL 事务，用对局 UUID 去重。临时数据库故障时桌子暂停并重试，提交后才可再开局。断线恢复依赖原 Render 进程仍在运行。重启时未完成的牌局和尚未提交的重试任务可能丢失，已提交的长期数据保留。
+
+## 部署顺序
+
+下面是部署说明。请在确认仓库、项目、区域、邮箱策略、权限及环境变量后分步操作。不要将密钥发到聊天、提交到仓库或写进截图。
+
+### 1. Supabase
+
+使用确认过的独立项目。在 SQL Editor 依次执行下列文件，每份只执行一次。已有业务表的项目应先核对同名对象。第一份脚本会为现有 Auth 用户补建本游戏资料。
+
+1. [001_schema.sql](supabase/migrations/001_schema.sql) 创建表、外键、种子、RLS 和自动建档。
+2. [002_transactions.sql](supabase/migrations/002_transactions.sql) 创建结算、人工核实、购买、装备、资料与好友函数。
+3. [003_account.sql](supabase/migrations/003_account.sql) 创建身份卡片和登录所需的聚合查询。
+
+使用 Supabase Auth 的 Email/Password。保留项目当前的 Confirm email 设置。若需要邮件确认，把实际 Pages 地址（包括仓库子路径和末尾斜线）列入允许的重定向地址，并核对 Site URL。前端调用 Auth 注册、登录和登录后的密码修改。只有用户确认后再调整 Auth 配置。
+
+所有公开业务表启用 RLS。匿名可读总分、成就定义、商品展示。登录用户可以读自己的资料、余额、记录和关系，只能直接改自己的用户名、性别、展示徽章和偏好列。已解锁成就用组合外键校验。服务器以 `auth.getUser` 验证登录令牌，后续用户编号取自连接。私有函数位于 `gamebar_private`，不向 anon 和 authenticated 开放。服务器通过有权限的数据库账号调用。无需 service_role，不要把数据库 URL、私钥或 AI 密钥放到前端。参见 [Supabase API 权限说明](https://supabase.com/docs/guides/api/securing-your-api)。
+
+人工核实请由管理者在可信 SQL Editor 中查询并调用函数，不要直接改状态字段。先查看待审列表。
+
+```sql
+select id, match_id, user_id, target, reason, created_at
+from public.reports where status='pending' order by created_at;
+```
+
+核对证据，替换下面的编号，按真实结果只执行其中一条。函数会锁定记录并写日志，重复调用同一编号不会再次处罚。
+
+```sql
+-- select gamebar_private.review('实际举报 UUID'::uuid, true);
+-- select gamebar_private.review('实际举报 UUID'::uuid, false);
+```
+
+核实后的通知通过数据库会话上的 LISTEN/NOTIFY 到达 Render，再由 WSS 更新在线玩家。重新登录或在记录页刷新也会重读数据库。游戏同步未使用 Supabase Realtime。
+
+### 2. GitHub 仓库与 Render
+
+确认仓库和可见性后，将本目录内容作为仓库根目录，确保 `.github/workflows`、`render.yaml` 和 `pnpm-lock.yaml` 都在根目录对应位置。模板使用 main 分支。全部公开配置缺失时发布同机试玩页。部分缺失或格式错误时构建失败。配齐全部变量后手动重跑发布工作流，启用联机。
+
+在 Render 关联该仓库，采用 [render.yaml](render.yaml) 的单个 Free Web Service 配置。示例服务名可在创建前调整。区域必须为 **Singapore**，Node 24.x，根目录留空，健康检查路径为 `/health`。模板给出了构建和启动命令。只运行一个实例，内存预算 512 MB，共享 CPU，不挂载磁盘。Render 负责外层 TLS。参见 [Render Blueprint](https://render.com/docs/blueprint-spec) 和 [WebSocket 部署说明](https://render.com/docs/websocket)。
+
+| Render 变量 | 取值 |
+| --- | --- |
+| SUPABASE_URL | 必填，项目的 HTTPS 地址 |
+| SUPABASE_ANON_KEY | 必填，该项目的 anon 或 publishable key |
+| DATABASE_URL | 必填，Connect 面板的 Shared Pooler，Session mode，IPv4，5432 |
+| MAX_ONLINE | 默认 50，正整数，包含大厅和保留座位 |
+| PORT | Render 注入，未提供时使用 10000 |
+| NODE_VERSION | 模板固定在本地验证过的 24.24.0 |
+| SUPABASE_DB_CA | 可选，数据库证书链需要时填对应 CA 的 PEM 内容，保持 TLS 证书校验 |
+| GO_AI_URL、GO_AI_KEY | 可选，仅服务端保存，分别为 HTTPS 引擎地址和 Bearer 密钥 |
+
+从 Connect 直接复制 Session pooler 连接串。示例格式为 `postgresql://postgres.<项目编号>:<编码后的密码>@<实际主机>.pooler.supabase.com:5432/postgres`。密码中的特殊字符须按 URL 编码。服务拒绝直连、6543 事务池和不匹配的项目编号。池上限 4 个连接，其中一个用于核实通知。详见 [Supabase Shared Pooler](https://supabase.com/docs/guides/database/connecting-to-postgres)。
+
+**围棋适配约定**。内置 AI 在 Render 内运行。可选外部服务接收 JSON POST，字段为 `size=9`、`komi=3.5`、`rules="chinese"`、`board`、`moves`、`player`。棋盘按行展开，0 空、1 黑、2 白，坐标从左上角 0 到右下角 80，历史中 -1 表示停一手。响应示例为 `{"at":40}` 或 `{"at":-1}`。自建 KataGo 需要一层实现此协议的 HTTP 包装。超时 3.5 秒、非法着法或未配置时回退到内置 AI。没有调用官方 AlphaGo 服务。
+
+### 3. GitHub Pages
+
+在 Settings → Pages 选择 GitHub Actions。Settings → Secrets and variables → Actions → Variables 中配置下列仓库变量。只有前三项会进入公开前端。
+
+| 变量 | 值 |
+| --- | --- |
+| VITE_SUPABASE_URL | 与服务端相同的项目 HTTPS 地址 |
+| VITE_SUPABASE_ANON_KEY | 同项目公开 anon 或 publishable key |
+| VITE_GAME_WSS | `wss://<实际服务名>.onrender.com`，只填域名与协议 |
+| RENDER_HEALTH_URL | 仅在确认启动远端定时访问后配置为 `https://<实际服务名>.onrender.com/health` |
+
+[部署工作流](.github/workflows/deploy-pages.yml) 在 main 推送或手动触发时运行测试、检查和构建，仅上传 `client/dist`。Colyseus 使用 HTTPS 申请席位，WSS 收发实时消息。参见 [Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) 和 [Vite 静态部署](https://vite.dev/guide/static-deploy.html)。
+
+### 4. 远端健康检查
+
+[keep-alive.yml](.github/workflows/keep-alive.yml) 只在 GitHub 托管的 Ubuntu 运行器执行。未配置目标地址时跳过。每小时第 7、19、31、43、55 分钟访问一次，间隔 12 分钟。不要在个人电脑上运行保活脚本。
+
+[Render 免费实例](https://render.com/docs/free) 连续 15 分钟无入站流量后可能休眠，现有 WebSocket 接收的消息也计入流量。冷启动可能需要约一分钟。持续运行会消耗工作区的免费实例小时，定时任务也会消耗 GitHub Actions 额度。请先核对账户配额和平台条款。
+
+[GitHub 定时任务](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) 仅在默认分支运行，可能延迟或丢失。可选用 [UptimeRobot 免费监控](https://uptimerobot.com/pricing/) 补充服务可用性告警，不必在本机轮询。**保活不能防止重新部署、平台重启或临时盘清空。** 所有已提交的核心数据均保存在 Supabase。
+
+### 5. 上线后验收
+
+1. 用不同浏览器或设备注册两个邮箱，按现有邮件策略确认。登录后检查新用户信誉 90 和默认装扮，修改资料并在另一台设备复查。
+2. 两人加好友，验证拒绝、重新申请、接受和在线状态。关闭好友申请后，从第三个账号搜索应不可添加。
+3. 两人下五子棋，第三个账号观战。中途刷新原标签，检查座位不增加。完成后验证胜方 15、另一方 10、观察者 0，前两人信誉各加 3。
+4. 用 15 分买角色并装备，检查积分余额、排行榜、头像和重登后的状态。进入围棋 AI 桌，核对完成只加 10 分。
+5. 三人斗地主加一人观战，验证叫分、底牌、手牌隔离、过牌和结算。用独立测试账号验证连续退出、人工举报核实和排行榜。避免对正式账号进行处罚测试。
+6. 测试实际 Render 冷启动、弱网重连、50 人负载与内存。此类线上验收不能由本机模拟结果替代。
+
+## 之后的阶段
+
+按顺序加入捉迷藏、温和恐怖、轻量战场，仍使用同一 Render 服务。现阶段只有信誉门槛函数和边界测试，未开放 3D 入口。后续接入时进房和开局均需调用准入检查，战场至少 60 分，捉迷藏至少 30 分。
