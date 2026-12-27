@@ -175,22 +175,17 @@ try {
     await b.locator('.world').waitFor()
     assert.equal(f.hall.underground.people.length, 2)
     const u = f.hall.underground
-    const map = a.locator('.radar canvas')
-    await map.evaluate((canvas) => {
-      const b = canvas.getBoundingClientRect()
-      canvas.dispatchEvent(
-        new MouseEvent('click', {
-          bubbles: true,
-          clientX: b.x + b.width * 0.5,
-          clientY: b.y + (b.height * 15.5) / 19,
-        }),
-      )
-    })
+    for (const p of [a, b]) {
+      assert.equal(await p.locator('.dungeon canvas').count(), 1)
+      assert.equal(await p.getByText(/地图/).count(), 0)
+    }
+    await a.locator('.world').click({ position: { x: 670, y: 740 } })
     for (let i = 0; i < 50 && u.people[0].z >= 16.5; i++) await a.waitForTimeout(70)
     assert(u.people[0].z < 16.5)
     u.fright = Date.now()
     u.people[1].immune = 0
     await b.getByText('有东西靠近了…').waitFor()
+    await b.locator('.vignette.alarm').waitFor()
     await b.screenshot({ path: '.test-output/scare.png' })
     b.on('dialog', (d) => d.accept())
     await b.click('[data-action=depart]')
@@ -202,7 +197,7 @@ try {
     assert.equal(new URL(a.url()).pathname, '/gamebar/login')
     assert.equal(errors.length, 0)
     console.log(
-      '界面验证通过：登录、十桌、手机对局、结算、购买装备、资料保存、刷新重连、围棋 AI、地下封锁双端联机、地图移动、突脸、画质和登出跳转',
+      '界面验证通过：登录、十桌、手机对局、结算、购买装备、资料保存、刷新重连、围棋 AI、地下封锁双端联机、点地移动、突脸、画质和登出跳转',
     )
   }
 } finally {

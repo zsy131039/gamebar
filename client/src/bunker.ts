@@ -34,7 +34,7 @@ export function briefing(me: Account, l: Lobby, s: Expedition | null) {
  <div class="brief">
  <section class="paper"><small>B4　/　隔离区</small><h2>地下封锁</h2>
  <h3>找到三枚保险丝，恢复供电。</h3><p>与所有存活队员一起赶到出口。前两次被抓会送回安全区，第三次死亡后可以观战。</p>
- <p>点地面或地图移动，拖动画面转向。靠近目标自动互动。怪物接近时按震退枪，充能后可再次发射。</p>
+ <p>点地面移动，拖动画面转向。靠近目标自动互动。怪物接近时按震退枪，充能后可再次发射。</p>
  <p class="warn">含频繁突脸与突发音效。可开启减弱惊吓，音量调到零即可静音。</p>
  ${controls(prefs(me))}
  ${me.settings.low ? '<small>账号已开启低配模式，将优先使用低画质。</small>' : ''}
@@ -44,6 +44,6 @@ export function briefing(me: Account, l: Lobby, s: Expedition | null) {
  ${s?.result ? '<b>' + esc(s.result) + '</b>' + (final ? '<p>本局积分 +' + final.points + '　信誉 ' + (final.rep >= 0 ? '+' : '') + final.rep + '</p>' : '') : ''}
  ${s ? button('begin', s.people[0]?.id === me.id ? '开始探索' : '等待房主开始', 'primary big', '', s.people[0]?.id !== me.id) : button('underground', n >= 4 ? '房间已满' : live ? '中途加入 · 奖励 80%' : '进入房间', 'primary big', '', n >= 4)}
  <small>15 分钟内撤离得 30 积分，之后每满一分钟少 1 分，最低 2 分。成功信誉 +3。死亡或到达两小时上限得 2 分，信誉不变。中途加入按整局时间的奖励乘 0.8 四舍五入。</small>
- <small>地图上黄色标记是保险丝，橙色是总配电箱，通电后绿色是出口。红点是怪物，浅色箭头是你。</small>
+ <small>保险丝分布在西北、东北和西南区域。恢复北侧供电后，从东南出口撤离。</small>
  <small>单人无操作 180 秒会被移出。断线保座 90 秒，超时或主动离开未完成的探索计退出。</small></section></div>`
 }

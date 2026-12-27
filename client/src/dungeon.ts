@@ -7,12 +7,8 @@ import { button, esc } from './views.ts'
 import { icon } from './art.ts'
 import {
   tile,
-  plan,
   floor,
   spawn,
-  gate,
-  fuses,
-  switchBox,
   distance,
   type Pos,
   type Cue,
@@ -37,10 +33,9 @@ export class Dungeon {
   scene = new T.Scene()
   cam = new T.PerspectiveCamera(73, 1, 0.045, 69)
   renderer?: T.WebGLRenderer
-  map: HTMLCanvasElement
-  lamp = new T.SpotLight(0xfff1cc, 76, 24, 0.55, 0.5, 1.44)
+  lamp = new T.SpotLight(0xffedcc, 58, 19, 0.39, 0.67, 1.52)
   flash = new T.PointLight(0x8efde3, 0, 8)
-  ambient = new T.HemisphereLight(0xc7ecf2, 0x6d6466, 0.73)
+  ambient = new T.HemisphereLight(0x93b5cd, 0x655054, 0.16)
   enemy = creature()
   gun = repulsor()
   furniture: T.Group[] = []
@@ -51,14 +46,13 @@ export class Dungeon {
   foe: Pos = { x: 12.5, z: 7.5 }
   yaw = 0
   pitch = -0.06
-  autoTurn = false
-  lastDrag = 0
+  encounter = new T.Scene()
+  closeUp = new T.PerspectiveCamera(73, 1, 0.045, 6)
   keys = new Set<string>()
   moving = false
   walkAt = 0
   steps = 0
   pipe = 0
-  aim: Pos | null = null
   raf = 0
   last = 0
   scare = 0
@@ -78,16 +72,14 @@ export class Dungeon {
     app.innerHTML = `<section class="dungeon">
   <canvas class="world" aria-label="地下设施，轻点地面移动，拖动转向"></canvas>
   <div class="vignette"></div>
-  <div class="task"><small>B4 • 地下封锁　<time></time></small><b></b><span></span></div>
+  <div class="task"><small>B4 • <em class="bearing"></em>　<time></time></small><b></b><span></span></div>
   <div class="topactions"><button id="adjust" aria-label="探索设置">${icon('Settings')}</button>${button('depart', '离开')}</div>
-  <aside id="options" hidden>${controls(this.v)}<p>点地面或地图移动，拖动转向。电脑也可使用方向键或 WASD，空格发射，F 开关灯。</p><button id="resume">继续探索</button></aside>
+  <aside id="options" hidden>${controls(this.v)}<p>点地面移动，拖动转向。电脑也可使用方向键或 WASD，空格发射，F 开关灯。</p><button id="resume">继续探索</button></aside>
   <div class="team"></div><div class="cross"></div>
   <div class="hint" role="status"></div>
-  <div class="radar"><canvas width="500" height="380" aria-label="设施地图，点选通道移动"></canvas><button id="scale">放大地图</button></div>
   <div class="gear"><button id="torch">手电筒</button><button id="fire">震退枪</button></div>
   <button id="observe" hidden>切换队友</button>
   </section>`
-    this.map = this.el<HTMLCanvasElement>('.radar canvas')
     const canvas = this.el<HTMLCanvasElement>('.world')
     try {
       this.renderer = new T.WebGLRenderer({
@@ -96,11 +88,13 @@ export class Dungeon {
         powerPreference: me.settings.low ? 'low-power' : 'default',
       })
     } catch {
-      this.el('.radar').classList.add('expanded')
-      this.message('设备无法启动 3D，已切换为平面地图', 7000)
+      this.message('设备无法启动 3D，请开启浏览器硬件加速后重新加载', Infinity)
     }
-    this.scene.background = new T.Color(0x08141a)
-    this.scene.fog = new T.FogExp2(0x142630, 0.064)
+    const rim = new T.DirectionalLight(0xff7149, 2.6)
+    rim.position.set(-3, 1, 2)
+    this.encounter.add(rim, new T.HemisphereLight(0xc8e9ff, 0xad8284, 1.45))
+    this.scene.background = new T.Color(0x020406)
+    this.scene.fog = new T.FogExp2(0x03070b, 0.102)
     this.scene.add(this.ambient, this.cam, this.enemy.body)
     this.cam.add(this.lamp, this.lamp.target, this.gun, this.flash)
     this.flash.position.set(0.2, -0.18, -0.6)
@@ -113,7 +107,7 @@ export class Dungeon {
     this.options(this.v)
     this.update(s, me)
     this.input(canvas)
-    if (this.renderer) this.message('轻点地面移动，拖动转向。地图可选路。', 5400)
+    if (this.renderer) this.message('轻点地面移动，拖动画面转向。', 5400)
     this.raf = requestAnimationFrame(this.draw)
   }
   el<E extends HTMLElement = HTMLElement>(selector: string) {
@@ -131,6 +125,9 @@ export class Dungeon {
     this.cam.aspect = w / h
     this.cam.fov = w < h ? 82 : 73
     this.cam.updateProjectionMatrix()
+    this.closeUp.aspect = this.cam.aspect
+    this.closeUp.fov = this.cam.fov
+    this.closeUp.updateProjectionMatrix()
     this.gun.position.x = Math.min(0.225, (0.265 * w) / h)
     const budget = { low: 510000, medium: 1240000, high: 2700000 }[this.v.quality]
     this.renderer?.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt(budget / (w * h))))
@@ -177,7 +174,7 @@ export class Dungeon {
         this.mates.delete(id)
       }
     this.furniture.forEach((g, i) => (g.visible = i < 3 ? !(s.fuses & (1 << i)) : i === 3 ? !s.power : true))
-    this.ambient.intensity = s.power ? 1.65 : 0.76
+    this.ambient.intensity = s.power ? 0.49 : 0.16
   }
   cycle() {
     const list = this.s.people.filter((p) => p.hits < 3 && !p.safe)
@@ -209,10 +206,8 @@ export class Dungeon {
     this.data = data
     this.actors = this.s.people.map((_, i) => this.actors[i] || { ...spawn })
   }
-  walk(x: number, z: number, auto = true) {
+  walk(x: number, z: number) {
     if (!floor(x, z) || !this.s.match || this.observer !== this.me.id) return
-    this.autoTurn = auto
-    this.aim = { x, z }
     this.send({ type: 'walk', match: this.s.match, x, z, heading: this.yaw })
   }
   press(type: 'shoot' | 'torch') {
@@ -233,18 +228,6 @@ export class Dungeon {
     }
     this.el('#resume').onclick = () => (this.el('#options').hidden = true)
     this.el('#observe').onclick = () => this.cycle()
-    this.el('#scale').onclick = () => {
-      const big = this.el('.radar').classList.toggle('expanded')
-      this.el('#scale').textContent = big ? '收起地图' : '放大地图'
-    }
-    this.map.onclick = (e) => {
-      const b = this.map.getBoundingClientRect(),
-        x = Math.floor(((e.clientX - b.left) * 25) / b.width) + 0.5,
-        z = Math.floor(((e.clientY - b.top) * 19) / b.height) + 0.5
-      if (!floor(x, z)) return this.message('请点地图里的浅色通道')
-      this.walk(x, z)
-      if (this.renderer && this.el('.radar').classList.contains('expanded')) this.el('#scale').click()
-    }
     let drag: { x: number; y: number; yaw: number; pitch: number } | null = null
     canvas.onpointerdown = (e) => {
       canvas.setPointerCapture(e.pointerId)
@@ -255,7 +238,6 @@ export class Dungeon {
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y
       if (Math.abs(dx) + Math.abs(dy) < 5) return
-      this.autoTurn = false
       this.yaw = drag.yaw + dx * 0.006
       this.pitch = T.MathUtils.clamp(drag.pitch - dy * 0.004, -1.12, 1.12)
     }
@@ -278,7 +260,7 @@ export class Dungeon {
         }
       }
       if (length > 0.05)
-        this.walk((origin.x + direction.x * length) / tile, (origin.z + direction.z * length) / tile, false)
+        this.walk((origin.x + direction.x * length) / tile, (origin.z + direction.z * length) / tile)
     }
     window.addEventListener(
       'keydown',
@@ -303,7 +285,7 @@ export class Dungeon {
     const length = Math.hypot(forward, side)
     if (!length) {
       if (this.moving) {
-        this.walk(a.x, a.z, false)
+        this.walk(a.x, a.z)
         this.moving = false
       }
       return
@@ -314,51 +296,7 @@ export class Dungeon {
       c = (Math.cos(this.yaw) * 0.46) / length
     const x = a.x + forward * s + side * c,
       z = a.z - forward * c + side * s
-    if (floor(x, z)) this.walk(x, z, false)
-  }
-  radar() {
-    const c = this.map.getContext('2d')!
-    c.fillStyle = '#071317'
-    c.fillRect(0, 0, 500, 380)
-    c.fillStyle = '#52696c'
-    plan.forEach((row, z) =>
-      [...row].forEach((d, x) => {
-        if (d === '.') c.fillRect(x * 20, z * 20, 20, 20)
-      }),
-    )
-    const mark = (p: Pos, col: string, r: number) => {
-      c.fillStyle = col
-      c.beginPath()
-      c.arc(p.x * 20, p.z * 20, r, 0, Math.PI * 2)
-      c.fill()
-      c.lineWidth = 2
-      c.strokeStyle = '#112329'
-      c.stroke()
-    }
-    if (this.aim) mark(this.aim, '#92a9ff', 8)
-    fuses.forEach((p, i) => {
-      if (!(this.s.fuses & (1 << i))) mark(p, '#ffe068', 12)
-    })
-    if (!this.s.power) mark(switchBox, this.s.fuses === 7 ? '#ffd32d' : '#df9165', 12)
-    mark(gate, this.s.power ? '#5afeb9' : '#839e92', 13)
-    mark(this.foe, '#fb5138', 10)
-    this.actors.forEach((a, i) => {
-      const p = this.s.people[i]
-      if (!p || p.hits >= 3 || p.safe) return
-      if (p.id === this.observer) {
-        c.save()
-        c.translate(a.x * 20, a.z * 20)
-        c.rotate(this.yaw)
-        c.fillStyle = '#daffff'
-        c.beginPath()
-        c.moveTo(0, -18)
-        c.lineTo(12, 11)
-        c.lineTo(0, 7)
-        c.lineTo(-12, 11)
-        c.fill()
-        c.restore()
-      } else mark(a, '#6ec6fb', 9)
-    })
+    if (floor(x, z)) this.walk(x, z)
   }
   draw = (t: number) => {
     this.raf = requestAnimationFrame(this.draw)
@@ -394,7 +332,7 @@ export class Dungeon {
       if (delta > 0.035) m.rotation.y = Math.atan2(dx, dz)
       if (i !== index) continue
       if (delta > 0.03) {
-        if (this.autoTurn || this.observer !== this.me.id) {
+        if (this.observer !== this.me.id) {
           const angle = Math.atan2(dx, -dz) - this.yaw
           this.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * k * 0.44
           this.pitch = lerp(this.pitch, -0.07, k * 0.1)
@@ -404,7 +342,6 @@ export class Dungeon {
           this.effects.play('step')
         }
       }
-      if (this.aim && distance(a, this.aim) < 0.15) this.aim = null
       this.cam.position.set(
         a.x * tile,
         1.55 + (delta > 0.035 && !this.v.gentle ? 0.025 * Math.sin(t / 78) : 0),
@@ -419,7 +356,7 @@ export class Dungeon {
     const { body, head, jaw } = this.enemy,
       scare = t < this.scare && !this.v.gentle
     if (scare) {
-      if (body.parent !== this.cam) this.cam.add(body)
+      if (body.parent !== this.encounter) this.encounter.add(body)
       body.position.set(
         0.025 * Math.sin(t * 0.042),
         -1.96,
@@ -451,14 +388,22 @@ export class Dungeon {
       this.pipe = t + 4200 + Math.random() * 5700
       this.effects.play('pipe')
     }
+    this.el('.bearing').textContent = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][
+      ((Math.round((this.yaw * 4) / Math.PI) % 8) + 8) % 8
+    ]
     this.el('time').textContent = mm(
       Math.max(0, Math.floor((Date.now() + this.syncTime - this.s.started) / 1000)),
     )
     this.el('#torch').textContent = d[j + 3] ? '手电 · 开' : '手电 · 关'
     this.el('#fire').textContent = d[j + 4] ? (d[j + 4] / 10).toFixed(1) + ' 秒' : '震退枪'
     this.el<HTMLButtonElement>('#fire').disabled = d[j + 4] > 0
-    this.radar()
     this.renderer?.render(this.scene, this.cam)
+    if (scare && this.renderer) {
+      this.renderer.autoClear = false
+      this.renderer.clearDepth()
+      this.renderer.render(this.encounter, this.closeUp)
+      this.renderer.autoClear = true
+    }
   }
   release(root: T.Object3D) {
     const unique = new Set<{ dispose: () => void }>()
@@ -478,6 +423,7 @@ export class Dungeon {
     this.abort.abort()
     this.effects.dispose()
     this.release(this.scene)
+    this.release(this.encounter)
     this.renderer?.dispose()
     this.renderer?.forceContextLoss()
   }

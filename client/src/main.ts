@@ -507,6 +507,11 @@ document.addEventListener('click', (e) => {
       break
     case 'underground':
     case 'begin':
+      if (a === 'underground') {
+        const check = document.createElement('canvas').getContext('webgl2')
+        if (!check) return notice('无法启动 3D，请开启浏览器硬件加速后再进入。')
+        check.getExtension('WEBGL_lose_context')?.loseContext()
+      }
       if (window.AudioContext) {
         audio ??= new AudioContext()
         void audio.resume()

@@ -81,12 +81,12 @@ export function facility(scene: T.Scene) {
         )
         if (floor(x + sign, z)) continue
         add(steel, X + sign * 1.714, 1.65, Z + 1.55, 0.14, 3.3, 0.15)
-        add('!#ffad52', X + sign * 1.624, 0.46, Z + 1.55, 0.044, 0.09, 0.16)
+        add('!#a56c34', X + sign * 1.624, 0.46, Z + 1.55, 0.044, 0.09, 0.16)
       }
       if ((x + z) % 3 === 0 || (x === 12 && z === 15)) {
         add(steel, X, 3.14, Z, side ? 1.7 : 0.52, 0.16, side ? 0.52 : 1.7)
         add(
-          (x * z) % 7 === 0 ? '!#fc6240' : '!#bcfff2',
+          (x * z) % 7 === 0 ? '!#b53e2d' : '!#658680',
           X,
           3.045,
           Z,
