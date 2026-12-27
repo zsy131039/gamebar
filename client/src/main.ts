@@ -1,4 +1,6 @@
 import './style.css'
+import { Shop } from './shop.ts'
+import { drawPortraits } from './portraits.ts'
 import { accessError, enter, loginWithInvite, verifyCallback } from './access.ts'
 import { brand } from './art.ts'
 import { briefing, prefs } from './bunker.ts'
@@ -87,7 +89,12 @@ function tick() {
   }
 }
 window.setInterval(tick, 1000)
+let shop: Shop | undefined
 function draw() {
+  if (shop && (!session || !me || page !== 'Store' || expedition?.match)) {
+    shop.dispose()
+    shop = undefined
+  }
   if (session && me && expedition?.match) {
     const run = expedition
     if (world) {
@@ -160,11 +167,16 @@ function draw() {
             ? briefing(me, lobby, expedition)
             : menu(lobby)
         : panel(page, me, lobby, results, verified)
+  if (page === 'Store') {
+    shop ??= new Shop(me)
+    shop.mount(v, me)
+  }
   if (table && page !== 'House')
     v.insertAdjacentHTML(
       'afterbegin',
       button('page', icon('ArrowLeft') + ' 返回牌桌 · 对局不会暂停', 'soft', 'House'),
     )
+  void drawPortraits()
   tick()
 }
 function act(a: Action) {

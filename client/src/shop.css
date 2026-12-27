@@ -1,0 +1,339 @@
+.boutique {
+  display: grid;
+  grid-template-columns: minmax(330px, 0.78fr) minmax(0, 1.36fr);
+  align-items: start;
+  gap: 26px;
+}
+.fitting {
+  position: sticky;
+  top: 12px;
+  overflow: hidden;
+}
+.runway {
+  position: relative;
+  isolation: isolate;
+  height: clamp(372px, 54vh, 570px);
+  background:
+    radial-gradient(ellipse at 50% 47%, #fffdf2 2%, transparent 72%),
+    linear-gradient(163deg, #d9ece2, #efe6cd);
+  overflow: hidden;
+}
+.runway::before,
+.runway::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+}
+.runway::before {
+  height: 87%;
+  width: 77%;
+  top: 7%;
+  border: 1px solid #ffffffb3;
+  border-radius: 48% 48% 0 0;
+  background: linear-gradient(to bottom, #ffffff50, transparent);
+}
+.runway:not(.zoomed)::after {
+  background: radial-gradient(ellipse at center, #584e3f38 0%, #fcfcf390 47%, #fffef9ad);
+  box-shadow:
+    0 6px 0 #f1ecd9,
+    0 10px 22px #6748262a;
+  width: 68%;
+  height: 9%;
+  bottom: 3.5%;
+}
+.turntable canvas:not([hidden]) ~ .fitting-tools::after {
+  content: '↔  拖动旋转';
+  position: absolute;
+  right: 0;
+  top: calc(clamp(372px, 54vh, 570px) - 60px);
+  font-size: 12px;
+  color: #345e50;
+  background: #fffdf0df;
+  padding: 4px 9px;
+  border-radius: 15px;
+}
+.runway canvas,
+.flat-look {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.runway canvas {
+  cursor: grab;
+  touch-action: pan-y;
+  outline-offset: -5px;
+}
+.runway canvas:active {
+  cursor: grabbing;
+}
+.flat-look {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.flat-look img,
+.flat-look .avatar {
+  width: min(66%, 220px);
+  height: auto;
+}
+.runway [hidden] {
+  display: none;
+}
+.fitting-tools {
+  position: absolute;
+  inset: 14px 14px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.fitting-tools > div,
+.fitting-tools > button {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  background: #fffef6e3;
+  border-radius: 18px;
+  padding: 3px;
+}
+.fitting-tools button,
+.sections button {
+  font-size: 14px;
+  padding: 7px 12px;
+  color: var(--green);
+  background: transparent;
+  border-radius: 16px;
+  white-space: nowrap;
+}
+.fitting-tools > button {
+  background: #fffef6e3;
+}
+.fitting-tools .picked,
+.sections .picked {
+  background: var(--green);
+  color: white;
+}
+.price-tag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px;
+}
+.price-tag small {
+  font-size: 13px;
+  color: var(--muted);
+  display: block;
+  margin-top: 5px;
+}
+.price-tag button {
+  flex: none;
+  padding: 12px;
+}
+.shelves {
+  min-width: 0;
+}
+.sections {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid #d9dfce;
+  padding-bottom: 13px;
+  margin-bottom: 18px;
+}
+.sections button {
+  font-size: 15px;
+}
+.collection {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.collection button {
+  position: relative;
+  flex-direction: column;
+  min-width: 0;
+  align-items: stretch;
+  text-align: left;
+  gap: 6px;
+  font-size: 14px;
+  background: #fffefa;
+  padding: 7px 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  box-shadow: 0 3px 6px #65451805;
+}
+.collection button.picked {
+  border-color: var(--green);
+  box-shadow: 0 0 0 1.5px var(--green);
+}
+.collection button strong,
+.cost {
+  padding: 0 5px;
+}
+.sample {
+  position: relative;
+  display: grid;
+  aspect-ratio: 1/1;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 11px;
+  margin-bottom: 4px;
+  background: linear-gradient(144deg, #f0f0e8, #ece6d6);
+}
+.picked .sample {
+  background: linear-gradient(135deg, #d0e7d8, #eff5e7);
+}
+.sample b {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  font-size: 11px;
+  padding: 4px 7px;
+  background: #fffef5eb;
+  color: var(--green);
+  border-radius: 14px;
+}
+.sample img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sample .avatar {
+  width: 68%;
+  height: auto;
+}
+.sample .dye {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.cost {
+  font-size: 13px;
+  color: #9a591c;
+  font-weight: 650;
+}
+.cost.owned {
+  color: var(--green);
+}
+.cost svg {
+  color: #c07b23;
+}
+@media (max-width: 1100px) {
+  .collection {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .boutique {
+    gap: 18px;
+  }
+  .sections button {
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 780px) {
+  .boutique {
+    display: block;
+  }
+  .fitting {
+    top: 0;
+    z-index: 2;
+    border-radius: 18px;
+  }
+  .runway {
+    height: clamp(216px, 35svh, 352px);
+  }
+  .fitting-tools {
+    inset: 8px 8px auto;
+  }
+  .fitting-tools button {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  .price-tag {
+    padding: 11px 14px;
+  }
+  .price-tag h3 {
+    font-size: 16px;
+  }
+  .price-tag small {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  .price-tag button {
+    font-size: 14px;
+    padding: 10px;
+  }
+  .turntable canvas:not([hidden]) ~ .fitting-tools::after {
+    top: calc(clamp(216px, 35svh, 352px) - 40px);
+    font-size: 11px;
+  }
+  .sections {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 10px 0;
+    margin-bottom: 12px;
+  }
+  .sections button {
+    font-size: 14px;
+    padding: 9px 5px;
+  }
+  .sections button:last-child {
+    grid-column: span 2;
+    background-color: var(--soft);
+  }
+  .sections button.picked:last-child {
+    background-color: var(--green);
+  }
+  body:has(.boutique) #toast {
+    bottom: auto;
+    top: 8px;
+    pointer-events: none;
+  }
+  .collection {
+    gap: 9px;
+  }
+  .collection button {
+    padding: 5px 5px 9px;
+    font-size: 12px;
+    gap: 4px;
+    border-radius: 13px;
+  }
+  .sample b {
+    font-size: 10px;
+    top: 3px;
+    left: 3px;
+    padding: 2px 5px;
+  }
+  .collection button strong,
+  .cost {
+    padding: 0 2px;
+  }
+  .cost {
+    font-size: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .collection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-height: 510px) {
+  .fitting {
+    position: relative;
+  }
+  .runway {
+    height: 230px;
+  }
+  .turntable canvas:not([hidden]) ~ .fitting-tools::after {
+    display: none;
+  }
+}

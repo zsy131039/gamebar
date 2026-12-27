@@ -79,6 +79,11 @@ export function face(model: string) {
  <g fill="#f6a186" stroke="none"><ellipse cx="24" cy="70" rx="6" ry="3.8"/><ellipse cx="76" cy="70" rx="6" ry="3.8"/></g></g>`
 }
 export function avatar(l: Look) {
+  if (l.model === 'F38' || l.model === 'M39') {
+    const photo = import.meta.env.BASE_URL + 'wardrobe/' + l.model + '/head.webp'
+    const key = encodeURIComponent(JSON.stringify(l))
+    return `<img class="avatar" data-look="${key}" alt="人物头像" src="${photo}" style="background:${/^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#276959'}">`
+  }
   return `<svg class="avatar" style="background:${/^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#276959'}" viewBox="-7 -3 114 110" aria-hidden="true">${face(l.model)}</svg>`
 }
 export function scene() {

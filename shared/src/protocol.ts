@@ -41,7 +41,8 @@ export type Settings = {
   volume?: number
   gentle?: boolean
 }
-export type Look = { color: string; model: string }
+export type Garment = 'suit' | 'top' | 'pants' | 'shoes' | 'hat' | 'audio' | 'scarf' | 'eyes' | 'mouth'
+export type Look = { color: string; model: string; wear?: Partial<Record<Garment, string>> }
 export type Person = { id: string; name: string; badge: string | null; look: Look }
 export type Seat = Person & { online: boolean; watch: boolean }
 export type Summary = {
@@ -96,7 +97,7 @@ export type Account = Person & {
   shop: {
     id: string
     name: string
-    kind: 'skin' | 'model'
+    kind: 'skin' | 'model' | Garment
     price: number
     value: string
     owned: boolean

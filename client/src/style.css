@@ -436,20 +436,17 @@ nav button {
   background: #41a467;
   border-radius: 50%;
 }
-.tables,
-.shop {
+.tables {
   display: grid;
   gap: 16px;
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-.desk,
-.shop article {
+.desk {
   padding: 18px;
   text-align: center;
   min-width: 0;
 }
-.desk p,
-.shop p {
+.desk p {
   margin: 4px auto 13px;
   font-size: 14px;
 }
@@ -525,14 +522,6 @@ nav button {
   box-shadow:
     0 4px #15513e,
     0 7px 0 4px #e9eee3;
-}
-.shop {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.shop .avatar {
-  width: 90px;
-  height: 90px;
-  margin: 12px auto;
 }
 .list {
   padding: 25px;
@@ -745,9 +734,6 @@ aside {
   h1 {
     font-size: 3.8vw;
   }
-  .shop {
-    grid-template-columns: repeat(3, 1fr);
-  }
 }
 @media (max-width: 850px) {
   nav {
@@ -841,8 +827,7 @@ aside {
     font-size: 21px;
     gap: 4px;
   }
-  .tables,
-  .shop {
+  .tables {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
@@ -915,9 +900,6 @@ aside {
   }
   .switch {
     margin-top: 9px;
-  }
-  .shop article {
-    padding: 12px;
   }
   .desk .actions button {
     padding: 6px;

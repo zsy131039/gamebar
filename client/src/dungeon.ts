@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { Figure } from './figure.ts'
+import { human } from './outfit.ts'
 import { creature, explorer, repulsor } from './models.ts'
 import { facility } from './facility.ts'
 import { Effects } from './effects.ts'
@@ -115,6 +117,7 @@ export class Dungeon {
   }
   options(v: Video) {
     this.v = { ...v, quality: this.me.settings.low ? 'low' : v.quality }
+    this.updateMates()
     this.effects.set(this.me.settings.sound ? v.volume : 0, v.gentle)
     this.resize()
     this.el('#options').hidden = true
@@ -161,20 +164,48 @@ export class Dungeon {
     this.el('.gear').hidden = watch
     if (!watch) this.observer = me.id
     else if (!s.people.some((p) => p.id === this.observer && p.hits < 3 && !p.safe)) this.cycle()
-    for (const p of s.people)
-      if (!this.mates.has(p.id)) {
-        const model = explorer(p.look)
-        this.mates.set(p.id, model)
-        this.scene.add(model)
-      }
-    for (const [id, g] of this.mates)
-      if (!s.people.some((p) => p.id === id)) {
-        this.release(g)
-        this.scene.remove(g)
-        this.mates.delete(id)
-      }
+    this.updateMates()
     this.furniture.forEach((g, i) => (g.visible = i < 3 ? !(s.fuses & (1 << i)) : i === 3 ? !s.power : true))
     this.ambient.intensity = s.power ? 0.49 : 0.16
+  }
+  // 第一人称视角不加载自己的身体。中低画质使用游戏轻量模型。
+  private updateMates() {
+    const lite = this.v.quality !== 'high'
+    const wanted = new Map(this.s.people.map((p) => [p.id, JSON.stringify([p.look, lite])]))
+    for (const [id, model] of this.mates) {
+      if (model.userData.key === wanted.get(id)) continue
+      this.scene.remove(model)
+      if (model instanceof Figure) model.dispose()
+      else this.release(model)
+      this.mates.delete(id)
+    }
+    for (const p of this.s.people) {
+      if (this.mates.has(p.id)) continue
+      const key = wanted.get(p.id)
+      const placeholder = p.id === this.me.id ? new T.Group() : explorer(p.look)
+      placeholder.visible = false
+      placeholder.userData.key = key
+      this.mates.set(p.id, placeholder)
+      this.scene.add(placeholder)
+      if (!human(p.look.model) || p.id === this.me.id || !this.renderer) continue
+      const model = new Figure()
+      void model
+        .dress(p.look, lite)
+        .then(() => {
+          if (this.mates.get(p.id) !== placeholder) {
+            model.dispose()
+            return
+          }
+          model.userData.key = key
+          model.visible = false
+          model.rotation.copy(placeholder.rotation)
+          this.scene.remove(placeholder)
+          this.release(placeholder)
+          this.mates.set(p.id, model)
+          this.scene.add(model)
+        })
+        .catch(() => model.dispose())
+    }
   }
   cycle() {
     const list = this.s.people.filter((p) => p.hits < 3 && !p.safe)
@@ -329,6 +360,7 @@ export class Dungeon {
         m = this.mates.get(p.id)!
       m.visible = i !== index && !p.safe && p.hits < 3 && distance(this.actors[index], a) > 0.2
       m.position.set(a.x * tile, 0, a.z * tile)
+      if (m instanceof Figure && m.visible) m.walk(Math.sin(t * 0.009) * Math.min(0.31, delta * 3))
       if (delta > 0.035) m.rotation.y = Math.atan2(dx, dz)
       if (i !== index) continue
       if (delta > 0.03) {
@@ -422,6 +454,8 @@ export class Dungeon {
     cancelAnimationFrame(this.raf)
     this.abort.abort()
     this.effects.dispose()
+    for (const m of this.mates.values()) if (m instanceof Figure) m.dispose()
+    this.mates.clear()
     this.release(this.scene)
     this.release(this.encounter)
     this.renderer?.dispose()

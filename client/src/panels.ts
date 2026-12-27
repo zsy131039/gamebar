@@ -21,17 +21,7 @@ const result: Record<string, string> = {
 const delta = (n: number) => (n >= 0 ? '+' : '') + n
 export function panel(page: Page, me: Account, l: Lobby, results: Person[], verified = false) {
   const heading = `<div class="heading"><h2>${title(page)}</h2>${button('refresh', icon('RefreshCw') + ' 刷新', 'quiet')}</div>`
-  if (page === 'Store')
-    return (
-      heading +
-      `<section class="shop">${me.shop
-        .map((s) => {
-          const look = { ...me.look, [s.kind === 'skin' ? 'color' : 'model']: s.value }
-          return `<article class="paper">${avatar(look)}<h3>${esc(s.name)}</h3><p>${s.kind === 'skin' ? '皮肤' : '角色'} · ${s.price} 积分</p>
-  ${s.equipped ? button('', '已装备', 'quiet', '', true) : s.owned ? button('equip', '装备', 'soft', s.id) : button('buy', icon('Coins') + ' 购买', 'primary', s.id)}</article>`
-        })
-        .join('')}</section>`
-    )
+  if (page === 'Store') return heading
   if (page === 'Trophy')
     return (
       heading +
