@@ -1,0 +1,290 @@
+.brief {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 22px;
+}
+.brief .paper {
+  padding: clamp(20px, 3.4vw, 42px);
+  line-height: 1.7;
+}
+.brief .paper:first-child {
+  background: radial-gradient(circle at 92% 12%, #2b4e55, transparent 44%), #13252a;
+  color: #c5d6d2;
+  border-color: #1b3139;
+}
+.brief h2 {
+  font-size: clamp(32px, 4vw, 52px);
+  color: #fff4d9;
+  letter-spacing: 0.08em;
+  margin: 4px 0 12px;
+}
+.brief h3 {
+  margin: 0 0 12px;
+}
+.brief p {
+  margin: 12px 0;
+}
+.brief .warn,
+.brief .paper:first-child small {
+  color: #ffd08b;
+}
+#video {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 15px;
+  font-size: 14px;
+}
+#video label {
+  align-items: start;
+  margin: 0;
+  color: inherit;
+  display: grid;
+  gap: 6px;
+  white-space: nowrap;
+}
+#video input,
+#video select {
+  width: 100%;
+  max-width: 136px;
+  cursor: pointer;
+  accent-color: #f7c270;
+}
+#video select {
+  border: 1px solid #aac4c344;
+  background: #273d44;
+  color: #fff;
+  padding: 8px;
+  border-radius: 9px;
+}
+#video input {
+  height: 36px;
+}
+#video input[type='checkbox'] {
+  height: 32px;
+  width: 24px;
+}
+.loading3d,
+.dungeon {
+  position: fixed;
+  inset: 0;
+  background: #09131b;
+  color: #e2f1eb;
+  display: grid;
+  place-items: center;
+  user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+.dungeon {
+  display: block;
+  --edge: clamp(12px, 2.4vw, 32px);
+}
+.dungeon .world,
+.vignette {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vignette {
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, transparent 37%, #01080da8 100%);
+}
+.vignette.alarm {
+  box-shadow: inset 0 0 90px #b92419a6;
+}
+.dungeon button,
+.dungeon aside {
+  background: #09171ee0;
+  border: 1px solid #b6e5e34a;
+  color: #f4f9f4;
+  min-height: 42px;
+}
+.dungeon [hidden] {
+  display: none !important;
+}
+.task,
+.topactions,
+.team,
+.hint,
+.gear,
+.radar,
+.cross,
+#options,
+#observe {
+  position: absolute;
+}
+.task,
+.team,
+.hint {
+  pointer-events: none;
+  text-shadow:
+    0 2px 4px #000,
+    1px 1px 2px #000;
+}
+.task {
+  left: var(--edge);
+  top: var(--edge);
+  display: grid;
+  gap: 5px;
+}
+.task small {
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #bce2de;
+}
+.task b {
+  font-size: clamp(17px, 2vw, 25px);
+}
+.task span {
+  font-size: 14px;
+  color: #ffcc8e;
+}
+.topactions,
+.gear {
+  right: var(--edge);
+  display: flex;
+  gap: 10px;
+}
+.topactions {
+  top: var(--edge);
+}
+.gear,
+#observe {
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  right: var(--edge);
+}
+#fire {
+  background: #ffcc7b;
+  color: #182329;
+  border-color: #ffdca1;
+  min-width: 106px;
+  min-height: 58px;
+  font-size: 18px;
+}
+.team {
+  top: calc(var(--edge) + 99px);
+  left: var(--edge);
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.team i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #fff8;
+  border-radius: 100%;
+  margin-right: 7px;
+}
+.hint {
+  bottom: 26%;
+  text-align: center;
+  left: 10%;
+  width: 80%;
+  font-weight: bold;
+}
+.cross {
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+  width: 7px;
+  height: 7px;
+  margin: -3px;
+  border-radius: 50%;
+  background: #f8ecbc;
+  box-shadow: 0 0 0 2px #0006;
+}
+.radar {
+  bottom: var(--edge);
+  left: var(--edge);
+  width: min(25vw, 232px);
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #bee6dc66;
+  background: #0a1520c9;
+}
+.radar canvas {
+  cursor: crosshair;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.radar #scale {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 6px;
+}
+.radar.expanded {
+  left: 50%;
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  width: min(90vw, 80svh, 680px);
+  z-index: 2;
+  box-shadow: 0 0 0 100vmax #0007;
+}
+#options {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(90%, 500px);
+  border-radius: 16px;
+  z-index: 3;
+  padding: 22px;
+  background: #102329;
+  box-shadow: 0 0 0 100vmax #0007;
+  max-height: 94svh;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#options p {
+  line-height: 1.7;
+  color: #bad5d2;
+  font-size: 14px;
+  margin: 16px 0;
+}
+@media (max-width: 750px) {
+  .brief {
+    grid-template-columns: 1fr;
+  }
+  .dungeon button {
+    padding: 9px 11px;
+  }
+  .gear {
+    align-items: end;
+    flex-direction: column;
+  }
+  .radar {
+    width: 34vw;
+  }
+  .team {
+    top: 100px;
+  }
+  .topactions {
+    gap: 6px;
+  }
+  .hint {
+    font-size: 14px;
+  }
+  .task {
+    max-width: 62%;
+  }
+}
+@media (max-height: 500px) {
+  .radar {
+    width: 145px;
+  }
+  .team {
+    display: none;
+  }
+  .hint {
+    bottom: 15%;
+    left: 23%;
+    width: 54%;
+  }
+}

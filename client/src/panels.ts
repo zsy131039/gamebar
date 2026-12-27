@@ -5,11 +5,14 @@ export function help() {
   return (
     '<h2>游玩说明</h2><p>注册并登录后，选择空桌开局，或在别人的桌边入座、观战。人齐后由房主开始。围棋可以独自挑战 AI。</p>' +
     (Object.keys(games) as Game[]).map((g) => '<h3>' + games[g] + '</h3><p>' + rules[g] + '</p>').join('') +
-    '<h3>积分与信誉</h3><p>完成一局得 10 分，真人对局胜方另加 5 分。完成加 3 信誉，最高 120。连续退出前三局不扣分，从第四局起每次扣 10，完成一局清零连续退出次数。观战不计分。</p>'
+    '<h3>地下封锁</h3><p>1–4 人合作探索。点击地面或地图移动，靠近三枚保险丝、配电箱和出口完成互动。第三次被捕后可观战。撤离与死亡的积分规则详见房间。</p>' +
+    '<h3>桌游积分与信誉</h3><p>完成一局得 10 分，真人对局胜方另加 5 分。完成加 3 信誉，最高 120。连续退出前三局不扣分，从第四局起每次扣 10，完成一局清零连续退出次数。观战不计分。</p>'
   )
 }
 const result: Record<string, string> = {
   exit: '退出',
+  failed: '未能撤离',
+  escaped: '撤离成功',
   win: '获胜',
   loss: '落败',
   complete: '完成',
@@ -71,7 +74,7 @@ export function panel(page: Page, me: Account, l: Lobby, results: Person[]) {
      .map(
        (
          h,
-       ) => `<article><div class="line"><b>${games[h.game]} · ${result[h.result]}</b><span>积分 ${delta(h.points)} · 信誉 ${delta(h.rep)}</span></div>
+       ) => `<article><div class="line"><b>${h.game === 'horror' ? '地下封锁' : games[h.game]} · ${result[h.result]}</b><span>积分 ${delta(h.points)} · 信誉 ${delta(h.rep)}</span></div>
  <small>${new Date(h.at).toLocaleString('zh-CN')}</small>
  ${h.rivals.map((p) => button('report', icon('Flag') + (p.reported ? '已举报 ' : '举报 ') + esc(p.name), 'quiet', h.id + ',' + p.id, p.reported)).join('')}</article>`,
      )

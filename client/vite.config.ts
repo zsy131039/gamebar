@@ -1,4 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
+import { copyFile, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 function publicKey(key: string) {
   if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return true
   try {
@@ -18,5 +20,19 @@ export default defineConfig(({ mode }) => {
     )
       throw Error('请检查公开配置，只允许 WSS、HTTPS 项目地址和 anon 或 publishable key')
   }
-  return { base: './', server: { hmr: false }, build: { target: 'es2022' } }
+  return {
+    base: '/gamebar/',
+    server: { hmr: false },
+    build: { target: 'es2022' },
+    plugins: [
+      {
+        name: 'pages-login',
+        async writeBundle(opts) {
+          const dir = opts.dir ?? 'dist'
+          await mkdir(join(dir, 'login'), { recursive: true })
+          await copyFile(join(dir, 'index.html'), join(dir, 'login', 'index.html'))
+        },
+      },
+    ],
+  }
 })

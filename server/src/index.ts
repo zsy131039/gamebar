@@ -90,4 +90,4 @@ app.onShutdown(async () => {
   releaseListener?.()
   await pool.end()
 })
-console.log('同桌岛桌游服务已就绪')
+console.log('同桌岛联机服务已就绪')

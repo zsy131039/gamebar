@@ -1,0 +1,4 @@
+project_id = "gamebar"
+
+[auth]
+site_url = "https://zsy131039.github.io/gamebar/"

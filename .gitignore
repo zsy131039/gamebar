@@ -10,3 +10,5 @@ dist/
 *.pem
 *.key
 .DS_Store
+supabase/.temp/
+supabase/.branches/

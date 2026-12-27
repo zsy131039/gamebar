@@ -21,6 +21,7 @@ function monitor(r: Room) {
     send: (a: Action) => r.send('act', a),
   }
   r.reconnection.enabled = false
+  r.onMessage('expedition', () => {})
   r.onMessage('lobby', (v) => (p.lobby = v))
   r.onMessage('table', (v) => (p.table = v))
   r.onMessage('account', (v) => (p.account = v))

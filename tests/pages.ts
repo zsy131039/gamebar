@@ -3,7 +3,11 @@ import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const service = createServer(async (req, res) => {
-  const path = req.url === '/gamebar/' ? 'index.html' : req.url?.match(/^\/gamebar\/(assets\/[\w.-]+)$/)?.[1]
+  const path = /^\/gamebar\/login\/?$/.test(req.url || '')
+    ? 'login/index.html'
+    : req.url === '/gamebar/'
+      ? 'index.html'
+      : req.url?.match(/^\/gamebar\/(assets\/[\w.-]+)$/)?.[1]
   if (!path) {
     res.writeHead(404).end()
     return
@@ -24,6 +28,13 @@ try {
     const failures: string[] = []
     p.on('pageerror', (e) => failures.push(e.message))
     await p.goto('http://127.0.0.1:' + port + '/gamebar/')
+    await p.locator('#auth').waitFor()
+    assert.equal(new URL(p.url()).pathname, '/gamebar/login')
+    await p.reload()
+    await p.click('[data-action=signup]')
+    await p.getByText('加入同桌岛').waitFor()
+    await p.click('[data-action=signup]')
+    await p.click('[data-action=practice]')
     await p.locator('#practice').waitFor()
     await p.screenshot({ path: '.test-output/pages-' + width + '.png', fullPage: true })
     const click = async (a: string, v?: string) =>

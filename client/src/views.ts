@@ -19,7 +19,7 @@ export const esc = (s: string) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 export const nav = {
-  House: '大厅',
+  House: '主菜单',
   Users: '好友',
   Store: '商店',
   Trophy: '排行榜',
@@ -39,10 +39,10 @@ export const button = (a: string, text: string, style = '', data = '', disabled 
   `<button type="button" ${a === 'logout' ? 'aria-label="退出登录"' : a === 'show' ? 'aria-label="显示或隐藏密码"' : a === 'close' ? 'aria-label="关闭"' : ''} class="${style}" data-action="${a}" data-value="${esc(data)}" ${disabled ? 'disabled' : ''}>${text}</button>`
 export function login(signup: boolean) {
   return `<header><div class="wrap">${brand}${button('help', icon('CircleHelp') + ' 游玩说明', 'quiet')}</div></header>
- <main class="welcome wrap"><section class="poster"><h1>好久不见，<br>来下盘棋吧<span>！</span></h1>
- <p>五子棋 · 围棋 · 象棋 · 斗地主</p>${scene()}</section>
+ <main class="welcome wrap"><section class="poster"><h1>好久不见，<br>来玩一局吧<span>！</span></h1>
+ <p>桌游大厅 · 多人恐怖</p>${scene()}</section>
  <form id="auth" class="paper">
- <h2>${signup ? '加入同桌岛' : '欢迎回来'}</h2><p>${signup ? '使用常用邮箱创建账号' : '登录后，选一张桌子坐下吧。'}</p>
+ <h2>${signup ? '加入同桌岛' : '欢迎回来'}</h2><p>${signup ? '使用常用邮箱创建账号' : '登录后选择游戏，和朋友一起玩。'}</p>
  <label>邮箱<div class="field">${icon('Mail')}<input name="email" type="email" placeholder="请输入邮箱地址" autocomplete="email" required></div></label>
  <label>密码<div class="field">${icon('LockKeyhole')}<input name="password" type="password" placeholder="${signup ? '设置账号密码' : '请输入密码'}" autocomplete="${signup ? 'new-password' : 'current-password'}" required>${button('show', icon('Eye'), 'quiet')}</div></label>
  <button class="primary big">${signup ? '注册账号' : '登录游戏'} ${icon('ArrowRight')}</button>

@@ -9,6 +9,13 @@ export type Settlement = {
   reason: string
   players: { uid: string; outcome: string }[]
 }
+export type RunResult = {
+  id: string
+  start: number
+  end: number
+  reason: string
+  players: { uid: string; outcome: 'exit' | 'failed' | 'escaped'; late: boolean }[]
+}
 export type Sql = (q: string, args?: unknown[]) => Promise<{ rows: any[] }>
 export class Store {
   sql: Sql
@@ -37,6 +44,15 @@ export class Store {
       JSON.stringify(m.players),
     ])
   }
+  async lockdown(r: RunResult) {
+    await this.sql('select gamebar_private.lockdown($1,$2,$3,$4,$5)', [
+      r.id,
+      new Date(r.start).toISOString(),
+      new Date(r.end).toISOString(),
+      r.reason,
+      JSON.stringify(r.players),
+    ])
+  }
   async search(id: string, name: string): Promise<Person[]> {
     requireRule(typeof name === 'string' && name.trim().length > 0 && name.length <= 16, '请输入用户名')
     return (
@@ -48,6 +64,19 @@ export class Store {
   }
   async change(id: string, a: Action) {
     switch (a.type) {
+      case 'video': {
+        const { quality, volume, gentle } = a.settings
+        requireRule(
+          ['low', 'medium', 'high'].includes(quality) &&
+            Number.isInteger(volume) &&
+            volume >= 0 &&
+            volume <= 100 &&
+            typeof gentle === 'boolean',
+          '不支持的画面或音量选项',
+        )
+        await this.sql('select gamebar_private.video($1,$2,$3,$4)', [id, quality, volume, gentle])
+        return '游戏设置已保存'
+      }
       case 'profile': {
         requireRule(
           typeof a.name === 'string' &&

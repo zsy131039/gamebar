@@ -20,6 +20,9 @@ export function checkReputation(mode: Game | 'battle' | 'hide' | 'horror', score
 export type Move =
   { at: number } | { pass: true } | { from: number; to: number } | { bid: number } | { cards: number[] }
 export type Action =
+  | import('./lockdown.ts').Controls
+  | { type: 'underground' | 'begin' | 'depart' }
+  | { type: 'video'; settings: import('./lockdown.ts').Video }
   | { type: 'join'; id: number; game?: Game; ai?: boolean; watch?: boolean }
   | { type: 'leave' | 'start' | 'refresh' }
   | { type: 'play'; move: Move; match: string; step: number }
@@ -28,7 +31,16 @@ export type Action =
   | { type: 'buy' | 'equip'; item: string }
   | { type: 'friend'; op: 'add' | 'accept' | 'decline' | 'remove'; target: string }
   | { type: 'report'; match: string; target: string; reason: string }
-export type Settings = { sound: boolean; music: boolean; low: boolean; touch: boolean; requests: boolean }
+export type Settings = {
+  sound: boolean
+  music: boolean
+  low: boolean
+  touch: boolean
+  requests: boolean
+  quality?: import('./lockdown.ts').Video['quality']
+  volume?: number
+  gentle?: boolean
+}
 export type Look = { color: string; model: string }
 export type Person = { id: string; name: string; badge: string | null; look: Look }
 export type Seat = Person & { online: boolean; watch: boolean }
@@ -95,7 +107,7 @@ export type Account = Person & {
   friends: (Person & { relation: 'friend' | 'sent' | 'received' })[]
   history: {
     id: string
-    game: Game
+    game: Game | 'horror'
     result: string
     points: number
     rep: number
@@ -104,7 +116,13 @@ export type Account = Person & {
   }[]
   logs: { reason: string; delta: number; after: number }[]
 }
-export type Lobby = { rooms: Summary[]; online: number; max: number; friends: string[] }
+export type Lobby = {
+  underground?: { count: number; playing: boolean }
+  rooms: Summary[]
+  online: number
+  max: number
+  friends: string[]
+}
 export const cardRank = (id: number) => (id < 52 ? Math.floor(id / 4) : id - 39)
 export const ranks = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2', '小王', '大王']
 export const cardLabel = (id: number) => ranks[cardRank(id)] + (id < 52 ? ['♠', '♥', '♣', '♦'][id % 4] : '')

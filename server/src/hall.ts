@@ -21,7 +21,8 @@ import { Store, friendly, type Settlement } from './store.ts'
 export { GRACE_SECONDS }
 const engines = { five: Five, go: Go, chess: Chess, cards: Landlord }
 type Link = { sessionId: string; send: (name: string, payload: unknown) => void }
-type Member = {
+import { Lockdown } from './lockdown.ts'
+export type Member = {
   id: string
   account: Account
   link: Link | null
@@ -87,6 +88,7 @@ class Desk {
   }
 }
 export class Hall {
+  underground = new Lockdown(this)
   members = new Map<string, Member>()
   desks = Array.from({ length: TABLES }, (_, i) => new Desk(i + 1))
   store: Store
@@ -103,6 +105,7 @@ export class Hall {
     this.members.set(id, { link, session: link.sessionId, account, id, watch: false, busy: false })
     link.send('account', account)
     link.send('table', null)
+    link.send('expedition', null)
     this.lobby()
   }
   lobby() {
@@ -111,6 +114,7 @@ export class Hall {
     for (const { account, link } of this.members.values()) {
       if (!link) continue
       const state: Lobby = {
+        underground: { count: this.underground.people.length, playing: this.underground.playing },
         rooms,
         online,
         max: this.max,
@@ -129,6 +133,7 @@ export class Hall {
     if (!m || m.link !== link) return
     m.link = null
     m.desk?.update()
+    if (this.underground.find(m)) this.underground.sync()
     this.lobby()
   }
   resume(link: Link) {
@@ -138,6 +143,8 @@ export class Hall {
     link.send('account', m.account)
     if (m.desk) m.desk.update()
     else link.send('table', null)
+    if (this.underground.find(m)) this.underground.sync()
+    else link.send('expedition', null)
     this.lobby()
     void this.refresh(m)
   }
@@ -145,6 +152,7 @@ export class Hall {
     const m = this.session(link)
     if (!m || (m.link && m.link !== link)) return
     m.link = null
+    this.underground.leave(m)
     this.leave(m)
     this.members.delete(m.id)
     this.lobby()
@@ -167,6 +175,10 @@ export class Hall {
   async action(link: Link, a: Action) {
     const m = this.session(link)
     if (!m || m.link !== link) return
+    if (a && (a.type === 'walk' || a.type === 'shoot' || a.type === 'torch')) {
+      this.underground.control(m, a)
+      return
+    }
     if (m.busy) {
       link.send('notice', '上一次操作还在处理，请稍等')
       return
@@ -175,6 +187,21 @@ export class Hall {
     try {
       requireRule(a && typeof a === 'object', '无效操作')
       const d = m.desk
+      const u = this.underground
+      if (a.type === 'begin') return await u.begin(m)
+      if (a.type === 'depart') return u.leave(m)
+      if (a.type === 'join' || a.type === 'underground') {
+        requireRule(!u.find(m) && !d, '请先离开当前房间')
+        requireRule(
+          !u.pending.has(m.id) && !this.desks.some((t) => t.pending?.players.some((p) => p.uid === m.id)),
+          '上局正在结算，请稍后入座',
+        )
+      }
+      if (a.type === 'underground') {
+        checkReputation('horror', await this.store.reputation(m.id))
+        if (m.link === link) u.join(m)
+        return
+      }
       if (a.type === 'join') {
         requireRule(
           !this.desks.some((t) => t.pending?.players.some((p) => p.uid === m.id)),
@@ -252,6 +279,7 @@ export class Hall {
         }
         await this.refresh(m)
         m.desk?.update()
+        if (u.find(m)) u.sync()
         this.lobby()
       }
     } catch (e) {
@@ -347,6 +375,7 @@ export class Hall {
     )
   }
   shutdown() {
+    this.underground.shutdown()
     for (const d of this.desks) clearTimeout(d.timer)
   }
 }

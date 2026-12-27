@@ -1,10 +1,10 @@
 # 同桌岛
 
-第一阶段提供十张四席桌，支持五子棋、围棋、中国象棋和斗地主。客户端由 GitHub Pages 提供，Render 只运行一个 Colyseus 服务。Supabase Auth 负责邮箱密码，PostgreSQL 保存所有长期数据。当前目录可独立运行本地测试，无需真实账号、项目地址或密钥。
+[同桌岛主菜单](https://zsy131039.github.io/gamebar/) 提供《地下封锁》和十张四席桌，支持五子棋、围棋、中国象棋和斗地主。未登录时转入[登录与注册](https://zsy131039.github.io/gamebar/login)，邮箱确认后返回主菜单。Pages 构建同时写入 login/index.html，直接打开或刷新均可。客户端由 GitHub Pages 提供，Render 只运行一个 Colyseus 服务。Supabase Auth 负责邮箱密码，PostgreSQL 保存所有长期数据。当前目录可独立运行本地测试，无需真实账号、项目地址或密钥。
 
 ## 本机四人试玩
 
-在 Windows 文件夹内双击 `demo.cmd` 即可启动，无需先打开终端。启动器优先使用本机已有的 Codex Node 运行时，找不到时再尝试系统 Node。已配置 Node 和 pnpm 的环境也可以运行 `pnpm demo`。需要已安装依赖和 Chrome。等四个独立窗口依次进入大厅，分别扮演四位岛友，在其中一个窗口开桌，其余窗口选择入座或观战。也可以只用一个窗口选择围棋 AI。关闭全部试玩窗口后，临时数据随进程释放。请勿在试玩窗口输入真实密码。此入口仅供本机测试，不需要云端配置，不包含保活任务。
+在 Windows 文件夹内双击 `demo.cmd` 即可启动，无需先打开终端。启动器优先使用本机已有的 Codex Node 运行时，找不到时再尝试系统 Node。已配置 Node 和 pnpm 的环境也可以运行 `pnpm demo`。需要已安装依赖和 Chrome。等四个临时账号依次进入主菜单。可以用一个窗口进入地下封锁并开始探索，其他窗口中途加入。也可以各自在桌游大厅开桌、入座或观战。也可以只用一个窗口选择围棋 AI。关闭全部试玩窗口后，临时数据随进程释放。请勿在试玩窗口输入真实密码。此入口仅供本机测试，不需要云端配置，不包含保活任务。
 
 ## 先在本地验证
 
@@ -19,7 +19,7 @@ node tests/browser.ts
 ```
 
 - 已安装依赖时可以直接从检查开始。类型检查覆盖前端、共享协议、服务端和测试。生产前端输出到 `client/dist`，支持仓库子路径。
-- `pnpm test` 用 PGlite 的临时 PostgreSQL 数据库模拟 `auth.users`、角色和 `auth.uid()`，实际执行三份迁移。另用临时证书启动只绑定回环地址的 HTTPS/WSS 服务，实测多客户端、满员、重连和对局。满员用例会有预期的 409 日志。
+- `pnpm test` 用 PGlite 的临时 PostgreSQL 数据库模拟 `auth.users`、角色和 `auth.uid()`，实际执行全部五份迁移。另用临时证书启动只绑定回环地址的 HTTPS/WSS 服务，实测多客户端、满员、重连和对局。满员用例会有预期的 409 日志。
 - `node tests/browser.ts` 需要本机已安装 Chrome。Playwright 在独立浏览器上下文中模拟 Auth 响应，实际连接本机 Colyseus 和临时数据库。生成的桌面与手机截图在 `.test-output/`。测试结束关闭服务，不访问真实平台，不运行保活。
 - `pnpm dev` 预览登录页。没有联机配置时只显示同机试玩，可轮流操作或下围棋挑战 AI，不开放账号登录。需要联调时，在确认后将客户端公开参数放入 `client/.env.local`，让它连接已部署的 WSS 服务。生产服务用 `node server/src/index.ts`，本地调试服务用 `pnpm start` 读取根目录 `.env`，需由受信任的 TLS 反向代理提供 HTTPS/WSS。请勿改成明文连接。
 - 没有本地数据库文件、密码表或游客登录后门。测试替身位于 `tests/`，不会随 Pages 构建发布。根目录和客户端的 `.env.example` 只有字段名和默认人数。
@@ -36,7 +36,15 @@ node tests/browser.ts
 | `supabase/migrations/` | 分表、外键、RLS、注册触发器、结算、人工核实、商店、好友与账号视图 |
 | `.github/workflows/`、`render.yaml` | Pages 发布、远端健康检查、单服务配置模板 |
 
-## 第一阶段规则
+## 地下封锁
+
+- 房主可以独自开始，最多四人。可中途加入，按房主开局时间计分。黄色为保险丝，橙色为配电箱，绿色为已通电出口，红色为怪物。点地面或地图移动，拖动画面转向，接近目标自动操作。电脑可以用方向键或 WASD 移动、F 开关灯、空格发射震退枪。震退枪在近距离自动命中没有墙遮挡的怪物，充能需 4.3 秒。
+- 含频繁突脸和突发音效。可在进入前或游戏内调节音量、减弱惊吓和选择画质。低、中、高分别限制渲染像素及帧率，账号低配模式优先。移动与碰撞由服务器裁定，位置用百分之一格精度的短整数数组以 10 Hz 同步。客户端平滑显示，WebGL 不可用时保留可点击的地图。
+- 前两次被抓返回安全区，第三次死亡结算失败，可继续观战或离开，不能重新加入同一局。全部存活玩家到达出口才通关。15 分钟内 30 分，每超出完整一分钟少 1 分，最低 2 分，信誉 +3。死亡或房间到达两小时上限给 2 分，信誉不变，清零连续退出次数。中途加入者乘以 0.8 后四舍五入。主动离开未完成的探索、单人无操作 180 秒被移出、断线保留 90 秒到期均按退出处理。单人开局不触发人数不足倒计时。
+- `shared/src/lockdown.ts` 定义地图与寻路，`server/src/lockdown.ts` 处理房间，`client/src/models.ts` 包含怪物和临时玩家模型。换模型时保留脚下原点、朝向和账号外观接口。
+- `node tests/browser.ts --horror` 单独检查电脑和手机两人联机。可通过 `node tests/pages.ts` 验证构建后的登录子路径和同机试玩。
+
+## 桌游规则
 
 - 首位入座者选玩法并成为房主，玩家到齐后点开始。棋类两人对战、两人观战，围棋可用白方 AI 占一个对战席。斗地主三人对战、一人观战。观众只收到公开信息，底牌叫分后才公开。对局结束可以再来一局，玩家全部离开后空桌可以重新选玩法。
 - 五子棋为 15 路自由规则。围棋为 9 路中国数子法，白方加 3.5，禁止自杀和重复全局局面。**双方要先提净死子**，连续两次停手后按现有盘面数子，无自动死活裁判。象棋有蹩马腿、塞象眼、将帅照面、将死、困毙和长将判定。单方长将判负，其他三次重复按和棋处理，未实现赛事级复杂长捉裁决。斗地主使用 54 张牌，无癞子，1–3 分叫分，全员不叫则重新发牌。炸弹、火箭影响出牌大小，不改变已确认的统一积分规则。
@@ -57,6 +65,9 @@ node tests/browser.ts
 1. [001_schema.sql](supabase/migrations/001_schema.sql) 创建表、外键、种子、RLS 和自动建档。
 2. [002_transactions.sql](supabase/migrations/002_transactions.sql) 创建结算、人工核实、购买、装备、资料与好友函数。
 3. [003_account.sql](supabase/migrations/003_account.sql) 创建身份卡片和登录所需的聚合查询。
+
+4. [游戏服务角色](supabase/migrations/20261227115016_gamebar_server_role.sql) 设置最小权限。首次部署时为 gamebar_server 单独启用 LOGIN 并设置随机密码，存入 Render 的数据库连接变量。人工核实函数仅留给管理者。
+5. [地下封锁](supabase/migrations/20261227120714_lockdown.sql) 增加画质、音量、减弱惊吓、场次和中途加入计分。
 
 使用 Supabase Auth 的 Email/Password。保留项目当前的 Confirm email 设置。若需要邮件确认，把实际 Pages 地址（包括仓库子路径和末尾斜线）列入允许的重定向地址，并核对 Site URL。前端调用 Auth 注册、登录和登录后的密码修改。只有用户确认后再调整 Auth 配置。
 
@@ -80,7 +91,7 @@ from public.reports where status='pending' order by created_at;
 
 ### 2. GitHub 仓库与 Render
 
-确认仓库和可见性后，将本目录内容作为仓库根目录，确保 `.github/workflows`、`render.yaml` 和 `pnpm-lock.yaml` 都在根目录对应位置。模板使用 main 分支。全部公开配置缺失时发布同机试玩页。部分缺失或格式错误时构建失败。配齐全部变量后手动重跑发布工作流，启用联机。
+确认仓库和可见性后，将本目录内容作为仓库根目录，确保 `.github/workflows`、`render.yaml` 和 `pnpm-lock.yaml` 都在根目录对应位置。模板使用 main 分支。全部公开配置缺失时登录页保留同机试玩入口。部分缺失或格式错误时构建失败。配齐全部变量后手动重跑发布工作流，启用联机。
 
 在 Render 关联该仓库，采用 [render.yaml](render.yaml) 的单个 Free Web Service 配置。示例服务名可在创建前调整。区域必须为 **Singapore**，Node 24.x，根目录留空，健康检查路径为 `/health`。模板给出了构建和启动命令。只运行一个实例，内存预算 512 MB，共享 CPU，不挂载磁盘。Render 负责外层 TLS。参见 [Render Blueprint](https://render.com/docs/blueprint-spec) 和 [WebSocket 部署说明](https://render.com/docs/websocket)。
 
@@ -95,7 +106,7 @@ from public.reports where status='pending' order by created_at;
 | SUPABASE_DB_CA | 可选，数据库证书链需要时填对应 CA 的 PEM 内容，保持 TLS 证书校验 |
 | GO_AI_URL、GO_AI_KEY | 可选，仅服务端保存，分别为 HTTPS 引擎地址和 Bearer 密钥 |
 
-从 Connect 直接复制 Session pooler 连接串。示例格式为 `postgresql://postgres.<项目编号>:<编码后的密码>@<实际主机>.pooler.supabase.com:5432/postgres`。密码中的特殊字符须按 URL 编码。服务拒绝直连、6543 事务池和不匹配的项目编号。池上限 4 个连接，其中一个用于核实通知。详见 [Supabase Shared Pooler](https://supabase.com/docs/guides/database/connecting-to-postgres)。
+从 Connect 核对 Session pooler 主机和项目编号，使用专用游戏角色。示例格式为 `postgresql://gamebar_server.<项目编号>:<编码后的密码>@<实际主机>.pooler.supabase.com:5432/postgres`。密码中的特殊字符须按 URL 编码。服务拒绝直连、6543 事务池和不匹配的项目编号。池上限 4 个连接，其中一个用于核实通知。详见 [Supabase Shared Pooler](https://supabase.com/docs/guides/database/connecting-to-postgres)。
 
 **围棋适配约定**。内置 AI 在 Render 内运行。可选外部服务接收 JSON POST，字段为 `size=9`、`komi=3.5`、`rules="chinese"`、`board`、`moves`、`player`。棋盘按行展开，0 空、1 黑、2 白，坐标从左上角 0 到右下角 80，历史中 -1 表示停一手。响应示例为 `{"at":40}` 或 `{"at":-1}`。自建 KataGo 需要一层实现此协议的 HTTP 包装。超时 3.5 秒、非法着法或未配置时回退到内置 AI。没有调用官方 AlphaGo 服务。
 
@@ -131,4 +142,4 @@ from public.reports where status='pending' order by created_at;
 
 ## 之后的阶段
 
-按顺序加入捉迷藏、温和恐怖、轻量战场，仍使用同一 Render 服务。现阶段只有信誉门槛函数和边界测试，未开放 3D 入口。后续接入时进房和开局均需调用准入检查，战场至少 60 分，捉迷藏至少 30 分。
+捉迷藏和轻量战场暂未开放，后续仍使用同一 Render 服务。后续接入时进房和开局均需调用准入检查，战场至少 60 分，捉迷藏至少 30 分。

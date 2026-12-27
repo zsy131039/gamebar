@@ -1,0 +1,123 @@
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.mode.paper {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+  text-align: left;
+  align-items: stretch;
+  justify-content: start;
+}
+.mode .cover {
+  height: clamp(215px, 24vw, 310px);
+  background: #edf0d8;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.mode .cover .scene {
+  width: 100%;
+  height: 105%;
+  margin-top: -2%;
+}
+.mode .cover .moon-scene {
+  height: 100%;
+  width: 100%;
+  display: block;
+}
+.mode-info {
+  display: grid;
+  justify-items: start;
+  position: relative;
+  padding: 25px 30px 30px;
+  gap: 8px;
+}
+.mode-info small {
+  font-weight: bold;
+  color: #276955;
+  letter-spacing: 0.04em;
+}
+.mode-info strong {
+  font-size: clamp(24px, 2.2vw, 32px);
+  letter-spacing: 0.03em;
+}
+.mode-info > span {
+  font-size: 15px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.mode-info b {
+  position: absolute;
+  right: 28px;
+  top: calc(50% - 23px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: var(--green);
+  color: white;
+  border-radius: 40px;
+}
+.mode.night {
+  background: #242a4a;
+  color: #fff8e3;
+  border-color: #242a4a;
+}
+.night .mode-info > span {
+  color: #ced1e4;
+}
+.night small {
+  color: #ffdc8b;
+}
+.night b {
+  background: #ffdc8b;
+  color: #2b2f54;
+}
+.mode:hover .mode-info b svg {
+  transform: translateX(3px);
+}
+@media (max-width: 990px) {
+  .mode-info b {
+    position: static;
+    margin-top: 10px;
+  }
+  .mode-info {
+    padding: 20px;
+  }
+}
+@media (max-width: 700px) {
+  .modes {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .mode .cover {
+    height: clamp(144px, 43vw, 220px);
+  }
+  .mode-info {
+    gap: 4px;
+    padding: 17px 18px 20px;
+  }
+  .mode-info b {
+    position: absolute;
+    top: 13px;
+    right: 14px;
+    font-size: 14px;
+    padding: 11px 13px;
+  }
+  .mode-info > span {
+    font-size: 14px;
+  }
+  .mode-info small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 345px) {
+  .mode-info b {
+    position: static;
+  }
+}

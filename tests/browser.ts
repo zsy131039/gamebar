@@ -62,10 +62,16 @@ try {
     })
     await p.goto(vite.resolvedUrls!.local[0])
     await p.locator('#auth').waitFor()
+    assert.equal(new URL(p.url()).pathname, '/gamebar/login')
     if (!demo && !smoke) await p.screenshot({ path: '.test-output/login' + i + '.png', fullPage: true })
     await p.fill('[name=email]', 'seat' + i + '@example.invalid')
     await p.fill('[name=password]', 'fake-only')
     await p.click('#auth .big')
+    await p.locator('[data-action=tables]').waitFor()
+    assert.equal(new URL(p.url()).pathname, '/gamebar/')
+    if (!demo && !smoke) await p.screenshot({ path: '.test-output/menu' + i + '.png', fullPage: true })
+    if (demo || smoke) return p
+    await p.click('[data-action=tables]')
     await p.locator('.desk').first().waitFor()
     assert.equal(await p.locator('.desk').count(), 10)
     if (!demo && !smoke) await p.screenshot({ path: '.test-output/lobby' + i + '.png', fullPage: true })
@@ -93,48 +99,111 @@ try {
   } else {
     const a = await player(0, 1366),
       b = await player(1, 390)
-    await a.locator('[data-action=open]').first().click()
-    await a.click('[data-value="1,five"]')
-    await b.click('[data-action=join]')
-    await a.click('[data-action=start]')
-    await b.locator('.board').waitFor()
-    await b.screenshot({ path: '.test-output/mobile-game.png', fullPage: true })
-    for (const [i, n] of [0, 15, 1, 16, 2, 17, 3, 18, 4].entries()) {
-      const p = i % 2 ? b : a
-      await p.waitForSelector('.mine')
-      await p.click('[data-action=point][data-value="' + n + '"]')
+    if (!process.argv.includes('--horror')) {
+      await a.locator('[data-action=open]').first().click()
+      await a.click('[data-value="1,five"]')
+      await b.click('[data-action=join]')
+      await a.click('[data-action=start]')
+      await b.locator('.board').waitFor()
+      await b.screenshot({ path: '.test-output/mobile-game.png', fullPage: true })
+      for (const [i, n] of [0, 15, 1, 16, 2, 17, 3, 18, 4].entries()) {
+        const p = i % 2 ? b : a
+        await p.waitForSelector('.mine')
+        await p.click('[data-action=point][data-value="' + n + '"]')
+      }
+      await a.getByText('再来一局').waitFor()
+      await a.click('[data-action=leave]')
+      await a.click('nav [data-value=Store]')
+      a.on('dialog', (d) => d.accept())
+      await a.click('[data-action=buy][data-value=cat]')
+      await a.click('[data-action=equip][data-value=cat]')
+      await a.getByText('已换上新装扮').waitFor()
+      assert.equal((await f.store.account(f.ids[0])).look.model, 'cat')
+      await a.click('nav [data-value=Settings]')
+      await a.fill('[name=name]', '新岛友')
+      await a.click('#profile .primary')
+      await a.getByText('资料与偏好已保存').waitFor()
+      await a.reload()
+      await a.click('[data-action=tables]')
+      await a.locator('.desk').first().waitFor()
+      assert.equal(await a.locator('.strip strong').innerText(), '新岛友')
+      await a.click('[data-action=open][data-value="2"]')
+      await a.click('[data-value="2,go,ai"]')
+      await a.click('[data-action=start]')
+      await a.click('[data-action=point][data-value="40"]')
+      await a.locator('.board .white').waitFor()
+      for (let i = 0; i < 82; i++) {
+        await a.locator('[data-action=pass]:enabled,[data-action=start]').first().waitFor()
+        if (await a.locator('[data-action=start]').count()) break
+        const step = f.hall.desks[1].engine!.b.step
+        await a.locator('[data-action=pass]:enabled').evaluate((el) => (el as HTMLButtonElement).click())
+        for (let i = 0; i < 150 && f.hall.desks[1].engine!.b.step === step; i++) await a.waitForTimeout(15)
+        await a.waitForTimeout(65)
+      }
+      await a.getByText('再来一局').waitFor()
+      assert.equal((await f.store.account(f.ids[0])).history[0].points, 10)
+      await a.getByText('数子结束', { exact: false }).waitFor()
+      await a.screenshot({ path: '.test-output/go.png', fullPage: true })
+      await a.click('[data-action=leave]')
+      await b.click('[data-action=leave]')
+    } else a.on('dialog', (d) => d.accept())
+    for (const p of [a, b]) {
+      await p.click('nav [data-value=House]')
+      await p.click('[data-action=horror]')
     }
-    await a.getByText('再来一局').waitFor()
-    await a.click('[data-action=leave]')
-    await a.click('nav [data-value=Store]')
-    a.on('dialog', (d) => d.accept())
-    await a.click('[data-action=buy][data-value=cat]')
-    await a.click('[data-action=equip][data-value=cat]')
-    await a.getByText('已换上新装扮').waitFor()
-    assert.equal((await f.store.account(f.ids[0])).look.model, 'cat')
-    await a.click('nav [data-value=Settings]')
-    await a.fill('[name=name]', '新岛友')
-    await a.click('#profile .primary')
-    await a.getByText('资料与偏好已保存').waitFor()
-    await a.reload()
-    await a.locator('.desk').first().waitFor()
-    assert.equal(await a.locator('.strip strong').innerText(), '新岛友')
-    await a.click('[data-action=open][data-value="2"]')
-    await a.click('[data-value="2,go,ai"]')
-    await a.click('[data-action=start]')
-    await a.click('[data-action=point][data-value="40"]')
-    await a.locator('.board .white').waitFor()
-    for (let i = 0; i < 82; i++) {
-      await a.locator('[data-action=pass]:enabled,[data-action=start]').first().waitFor()
-      if (await a.locator('[data-action=start]').count()) break
-      await a.click('[data-action=pass]')
-    }
-    await a.getByText('再来一局').waitFor()
-    assert.equal((await f.store.account(f.ids[0])).history[0].points, 10)
-    await a.getByText('数子结束', { exact: false }).waitFor()
-    await a.screenshot({ path: '.test-output/go.png', fullPage: true })
+    await a.click('[data-action=underground]')
+    await a.click('[data-action=begin]')
+    await a.locator('.world').waitFor()
+    await a.locator('#torch').getByText('手电 · 开').waitFor()
+    await a.waitForTimeout(800)
+    await a.screenshot({ path: '.test-output/dungeon.png' })
+    await a.click('#torch')
+    await a.getByText('手电 · 关').waitFor()
+    await a.click('#torch')
+    await b.click('[data-action=underground]')
+    await b.locator('.world').waitFor()
+    await b.getByText('奖励 80%', { exact: false }).first().waitFor()
+    await b.screenshot({ path: '.test-output/dungeon-mobile.png' })
+    await a.click('#fire')
+    await a.locator('#fire:disabled').waitFor()
+    await a.click('#adjust')
+    await a.selectOption('#video select', 'low')
+    await a.locator('#video [name=gentle]').check()
+    await a.click('#video button')
+    await a.getByText('游戏设置已保存').waitFor()
+    await b.reload()
+    await b.locator('.world').waitFor()
+    assert.equal(f.hall.underground.people.length, 2)
+    const u = f.hall.underground
+    const map = a.locator('.radar canvas')
+    await map.evaluate((canvas) => {
+      const b = canvas.getBoundingClientRect()
+      canvas.dispatchEvent(
+        new MouseEvent('click', {
+          bubbles: true,
+          clientX: b.x + b.width * 0.5,
+          clientY: b.y + (b.height * 15.5) / 19,
+        }),
+      )
+    })
+    for (let i = 0; i < 50 && u.people[0].z >= 16.5; i++) await a.waitForTimeout(70)
+    assert(u.people[0].z < 16.5)
+    u.fright = Date.now()
+    u.people[1].immune = 0
+    await b.getByText('有东西靠近了…').waitFor()
+    await b.screenshot({ path: '.test-output/scare.png' })
+    b.on('dialog', (d) => d.accept())
+    await b.click('[data-action=depart]')
+    await b.locator('[data-action=tables]').waitFor()
+    await a.click('[data-action=depart]')
+    await a.locator('[data-action=tables]').waitFor()
+    await a.click('[data-action=logout]')
+    await a.locator('#auth').waitFor()
+    assert.equal(new URL(a.url()).pathname, '/gamebar/login')
     assert.equal(errors.length, 0)
-    console.log('界面验证通过：登录、十桌、手机对局、结算、购买装备、资料保存、刷新重连和围棋 AI 结算')
+    console.log(
+      '界面验证通过：登录、十桌、手机对局、结算、购买装备、资料保存、刷新重连、围棋 AI、地下封锁双端联机、地图移动、突脸、画质和登出跳转',
+    )
   }
 } finally {
   await browser.close()
