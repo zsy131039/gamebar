@@ -49,7 +49,17 @@ const app = await launch(
   hall,
   async (token) => {
     const { data, error } = await auth.getUser(token)
-    return error ? null : (data.user?.id ?? null)
+    if (error || !data.user) return null
+    // getUser 已向 Auth 核实同一个令牌。只使用该令牌的会话编号，与数据库中的入场授权匹配。
+    let sid: unknown
+    try {
+      sid = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).session_id
+    } catch {
+      return null
+    }
+    if (typeof sid !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sid)) return null
+    const result = await pool.query('select gamebar_private.admitted($1,$2) as allowed', [data.user.id, sid])
+    return result.rows[0]?.allowed === true ? data.user.id : null
   },
   Number(process.env.PORT ?? 10000),
 )

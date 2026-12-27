@@ -1,6 +1,6 @@
 # 同桌岛
 
-[同桌岛主菜单](https://zsy131039.github.io/gamebar/) 提供《地下封锁》和十张四席桌，支持五子棋、围棋、中国象棋和斗地主。未登录时转入[登录与注册](https://zsy131039.github.io/gamebar/login)，邮箱确认后返回主菜单。Pages 构建同时写入 login/index.html，直接打开或刷新均可。客户端由 GitHub Pages 提供，Render 只运行一个 Colyseus 服务。Supabase Auth 负责邮箱密码，PostgreSQL 保存所有长期数据。当前目录可独立运行本地测试，无需真实账号、项目地址或密钥。
+[同桌岛主菜单](https://zsy131039.github.io/gamebar/) 提供《地下封锁》和十张四席桌，支持五子棋、围棋、中国象棋和斗地主。未登录时转入[登录与注册](https://zsy131039.github.io/gamebar/login)，每次注册和手动登录都要输入邀请码，成功后直接返回主菜单。Pages 构建同时写入 login/index.html，直接打开或刷新均可。客户端由 GitHub Pages 提供，Render 只运行一个 Colyseus 服务。Supabase Auth 负责邮箱密码，PostgreSQL 保存所有长期数据。当前目录可独立运行本地测试，无需真实账号、项目地址或密钥。
 
 ## 本机四人试玩
 
@@ -19,7 +19,7 @@ node tests/browser.ts
 ```
 
 - 已安装依赖时可以直接从检查开始。类型检查覆盖前端、共享协议、服务端和测试。生产前端输出到 `client/dist`，支持仓库子路径。
-- `pnpm test` 用 PGlite 的临时 PostgreSQL 数据库模拟 `auth.users`、角色和 `auth.uid()`，实际执行全部五份迁移。另用临时证书启动只绑定回环地址的 HTTPS/WSS 服务，实测多客户端、满员、重连和对局。满员用例会有预期的 409 日志。
+- `pnpm test` 用 PGlite 的临时 PostgreSQL 数据库模拟 `auth.users`、角色和 `auth.uid()`，实际执行全部六份迁移。另用临时证书启动只绑定回环地址的 HTTPS/WSS 服务，实测多客户端、满员、重连和对局。满员用例会有预期的 409 日志。
 - `node tests/browser.ts` 需要本机已安装 Chrome。Playwright 在独立浏览器上下文中模拟 Auth 响应，实际连接本机 Colyseus 和临时数据库。生成的桌面与手机截图在 `.test-output/`。测试结束关闭服务，不访问真实平台，不运行保活。
 - `pnpm dev` 预览登录页。没有联机配置时只显示同机试玩，可轮流操作或下围棋挑战 AI，不开放账号登录。需要联调时，在确认后将客户端公开参数放入 `client/.env.local`，让它连接已部署的 WSS 服务。生产服务用 `node server/src/index.ts`，本地调试服务用 `pnpm start` 读取根目录 `.env`，需由受信任的 TLS 反向代理提供 HTTPS/WSS。请勿改成明文连接。
 - 没有本地数据库文件、密码表或游客登录后门。测试替身位于 `tests/`，不会随 Pages 构建发布。根目录和客户端的 `.env.example` 只有字段名和默认人数。
@@ -69,7 +69,19 @@ node tests/browser.ts
 4. [游戏服务角色](supabase/migrations/20261227115016_gamebar_server_role.sql) 设置最小权限。首次部署时为 gamebar_server 单独启用 LOGIN 并设置随机密码，存入 Render 的数据库连接变量。人工核实函数仅留给管理者。
 5. [地下封锁](supabase/migrations/20261227120714_lockdown.sql) 增加画质、音量、减弱惊吓、场次和中途加入计分。
 
-使用 Supabase Auth 的 Email/Password。保留项目当前的 Confirm email 设置。若需要邮件确认，把实际 Pages 地址（包括仓库子路径和末尾斜线）列入允许的重定向地址，并核对 Site URL。前端调用 Auth 注册、登录和登录后的密码修改。只有用户确认后再调整 Auth 配置。
+6. [邀请码与游戏会话](supabase/migrations/20261227130145_invite_access.sql) 校验注册票据、激活名额、手动登录和邮箱验证。执行此迁移并配置邀请码后再发布新版服务。
+
+使用 Supabase Auth 邮箱密码登录。本项目经确认关闭强制邮箱确认，设置页保留自愿验证。邮件使用 Supabase Magic Link，将 Site URL 设为完整 Pages 首页地址。请在使用前确认发信范围及配额。如需向团队外的地址发信，参见 [Supabase 的 SMTP 说明](https://supabase.com/docs/guides/auth/auth-smtp)。验证链接只登记邮箱验证结果，无法直接进入游戏。
+
+每次注册和手动登录都要输入同一邀请码。服务器对每个账号只记一次激活，达到 50 个账号后仅允许已激活账号继续登录。刷新令牌、刷新页面和断线恢复不额外计数。邀请码只在服务端私有表中保存摘要，不要放进前端变量或版本库。新环境由管理员用参数化 SQL 写入，参数为邀请码和最大激活数。
+
+```sql
+insert into gamebar_private.invites(digest,capacity)
+values (sha256(convert_to(upper(trim($1)), 'UTF8')), $2);
+select capacity, used, enabled from gamebar_private.invites;
+```
+
+注册票据只在签发后五分钟内有效，绑定邮箱和操作类型。登录成功后游戏授权与 Supabase 会话编号绑定。Render 对 Auth 用户和该会话的入场资格进行双重验证。若线上已有待确认的老账号，需经管理员确认后通过 Auth 管理接口单独解除邮件阻塞，首次登录仍要凭邀请码激活。
 
 所有公开业务表启用 RLS。匿名可读总分、成就定义、商品展示。登录用户可以读自己的资料、余额、记录和关系，只能直接改自己的用户名、性别、展示徽章和偏好列。已解锁成就用组合外键校验。服务器以 `auth.getUser` 验证登录令牌，后续用户编号取自连接。私有函数位于 `gamebar_private`，不向 anon 和 authenticated 开放。服务器通过有权限的数据库账号调用。无需 service_role，不要把数据库 URL、私钥或 AI 密钥放到前端。参见 [Supabase API 权限说明](https://supabase.com/docs/guides/api/securing-your-api)。
 
@@ -133,7 +145,7 @@ from public.reports where status='pending' order by created_at;
 
 ### 5. 上线后验收
 
-1. 用不同浏览器或设备注册两个邮箱，按现有邮件策略确认。登录后检查新用户信誉 90 和默认装扮，修改资料并在另一台设备复查。
+1. 用不同浏览器或设备注册两个邮箱，均输入获授权的邀请码。确认未验证邮箱也能登录，并检查新用户信誉 90 和默认装扮，修改资料并在另一台设备复查。
 2. 两人加好友，验证拒绝、重新申请、接受和在线状态。关闭好友申请后，从第三个账号搜索应不可添加。
 3. 两人下五子棋，第三个账号观战。中途刷新原标签，检查座位不增加。完成后验证胜方 15、另一方 10、观察者 0，前两人信誉各加 3。
 4. 用 15 分买角色并装备，检查积分余额、排行榜、头像和重登后的状态。进入围棋 AI 桌，核对完成只加 10 分。

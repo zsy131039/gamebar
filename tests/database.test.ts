@@ -126,6 +126,7 @@ test('PostgreSQL 事务、信誉、账号及 RLS', async (t) => {
     await db.query('select * from scores')
     await assert.rejects(db.query('select * from profiles'))
     await db.exec("reset role;set role authenticated;set request.jwt.claim.sub='" + a + "'")
+    await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ session_id: a })])
     assert.equal((await db.query('select * from profiles')).rows.length, 1)
     assert.equal(
       (await db.query("update profiles set gender='男' where user_id=$1 returning user_id", [b])).rows.length,

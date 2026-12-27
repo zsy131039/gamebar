@@ -28,6 +28,9 @@ try {
   await mkdir('.test-output', { recursive: true })
   const errors: string[] = []
   async function player(i: number, width: number) {
+    const create = i === 1 && !demo && !smoke
+    if (create) f.ids[i] = crypto.randomUUID()
+    const email = (create ? 'new' : 'seat') + i + '@example.invalid'
     const context = await browser.newContext({
       viewport: demo ? null : { width, height: 900 },
       ignoreHTTPSErrors: true,
@@ -38,17 +41,58 @@ try {
       if (dest.hostname !== 'auth.invalid') return route.abort()
       const user = {
         id: f.ids[i],
-        email: 'seat' + i + '@example.invalid',
+        email,
         app_metadata: {},
         user_metadata: {},
         aud: 'authenticated',
         created_at: new Date().toISOString(),
       }
+      if (dest.pathname.endsWith('/rpc/game_ticket')) {
+        const req = route.request().postDataJSON()
+        if (req.code !== 'LAB-000-DEV')
+          return route.fulfill({ status: 400, json: { code: 'P0001', message: '邀请码无效，请核对后重试' } })
+        const r = await f.db.query<{ t: string }>('select public.game_ticket($1,$2,$3) t', [
+          req.address,
+          req.code,
+          req.register,
+        ])
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(r.rows[0].t),
+        })
+      }
+      if (dest.pathname.endsWith('/signup')) {
+        const req = route.request().postDataJSON()
+        assert.equal(req.email, email)
+        assert.deepEqual(Object.keys(req.data), ['game_ticket'])
+        await f.db.query('insert into auth.users values($1,$2,$3)', [
+          user.id,
+          user.email,
+          JSON.stringify(req.data),
+        ])
+        await f.db.query('insert into auth.sessions values($1,$1)', [user.id])
+      }
+      if (dest.pathname.endsWith('/rpc/game_enter')) {
+        const ticket = route.request().postDataJSON().ticket
+        const r = await f.db.transaction(async (tx) => {
+          await tx.query(
+            "select set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claims',$2,true)",
+            [
+              user.id,
+              JSON.stringify({ session_id: user.id, email: user.email, amr: [{ method: 'password' }] }),
+            ],
+          )
+          return tx.query<{ permit: object }>('select public.game_enter($1) permit', [ticket])
+        })
+        return route.fulfill({ status: 200, json: r.rows[0].permit })
+      }
       await route.fulfill({
         status: 200,
-        json: dest.pathname.includes('token')
-          ? { access_token: user.id, refresh_token: 'fake', token_type: 'bearer', expires_in: 3600, user }
-          : user,
+        json:
+          dest.pathname.includes('token') || dest.pathname.endsWith('/signup')
+            ? { access_token: user.id, refresh_token: 'fake', token_type: 'bearer', expires_in: 3600, user }
+            : user,
       })
     })
     const p = await context.newPage()
@@ -64,8 +108,17 @@ try {
     await p.locator('#auth').waitFor()
     assert.equal(new URL(p.url()).pathname, '/gamebar/login')
     if (!demo && !smoke) await p.screenshot({ path: '.test-output/login' + i + '.png', fullPage: true })
-    await p.fill('[name=email]', 'seat' + i + '@example.invalid')
+    if (create) await p.click('[data-action=signup]')
+    await p.fill('[name=email]', email)
     await p.fill('[name=password]', 'fake-only')
+    if (i === 0 && !demo && !smoke) {
+      await p.click('#auth .big')
+      assert(await p.locator('[name=invite]:invalid').count())
+      await p.fill('[name=invite]', 'BAD-000-KEY')
+      await p.click('#auth .big')
+      await p.getByText('邀请码无效，请核对后重试').waitFor()
+    }
+    await p.fill('[name=invite]', 'lab-000-dev')
     await p.click('#auth .big')
     await p.locator('[data-action=tables]').waitFor()
     assert.equal(new URL(p.url()).pathname, '/gamebar/')

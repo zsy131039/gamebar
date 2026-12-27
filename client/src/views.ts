@@ -42,9 +42,10 @@ export function login(signup: boolean) {
  <main class="welcome wrap"><section class="poster"><h1>好久不见，<br>来玩一局吧<span>！</span></h1>
  <p>桌游大厅 · 多人恐怖</p>${scene()}</section>
  <form id="auth" class="paper">
- <h2>${signup ? '加入同桌岛' : '欢迎回来'}</h2><p>${signup ? '使用常用邮箱创建账号' : '登录后选择游戏，和朋友一起玩。'}</p>
+ <h2>${signup ? '加入同桌岛' : '欢迎回来'}</h2><p>${signup ? '注册后即可游玩，可在设置中验证邮箱。' : '请用邮箱、密码和邀请码登录。'}</p>
  <label>邮箱<div class="field">${icon('Mail')}<input name="email" type="email" placeholder="请输入邮箱地址" autocomplete="email" required></div></label>
  <label>密码<div class="field">${icon('LockKeyhole')}<input name="password" type="password" placeholder="${signup ? '设置账号密码' : '请输入密码'}" autocomplete="${signup ? 'new-password' : 'current-password'}" required>${button('show', icon('Eye'), 'quiet')}</div></label>
+ <label>邀请码<div class="field">${icon('Gamepad2')}<input name="invite" type="text" placeholder="XXX-XXX-XXX" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="11" pattern="[A-Za-z0-9]{3}-[A-Za-z0-9]{3}-[A-Za-z0-9]{3}" title="请输入三组字母或数字，中间用短横线连接" required></div></label>
  <button class="primary big">${signup ? '注册账号' : '登录游戏'} ${icon('ArrowRight')}</button>
  <div class="switch">${signup ? '已有账号？' : '第一次来？'} ${button('signup', signup ? '返回登录' : '注册账号', 'link')}</div>
  <small id="authNote" role="alert"></small></form></main>`

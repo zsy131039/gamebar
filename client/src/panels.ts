@@ -19,7 +19,7 @@ const result: Record<string, string> = {
   draw: '平局',
 }
 const delta = (n: number) => (n >= 0 ? '+' : '') + n
-export function panel(page: Page, me: Account, l: Lobby, results: Person[]) {
+export function panel(page: Page, me: Account, l: Lobby, results: Person[], verified = false) {
   const heading = `<div class="heading"><h2>${title(page)}</h2>${button('refresh', icon('RefreshCw') + ' 刷新', 'quiet')}</div>`
   if (page === 'Store')
     return (
@@ -102,7 +102,7 @@ export function panel(page: Page, me: Account, l: Lobby, results: Person[]) {
    )
    .join('')}
  <button class="primary wide">保存设置</button></form>
- <section><form class="paper list" id="password"><h3>修改密码</h3><label>新密码<input type="password" name="pwd" autocomplete="new-password" required></label><label>再次输入新密码<input type="password" name="repeat" autocomplete="new-password" required></label>
+ <section><div class="paper list"><h3>邮箱验证 · 选填</h3>${verified ? '<p>邮箱已验证</p>' : '<p>不验证也能游玩。点击邮件中的链接即可完成验证。</p>' + button('verifyMail', '发送验证邮件', 'soft wide')}</div><form class="paper list" id="password"><h3>修改密码</h3><label>新密码<input type="password" name="pwd" autocomplete="new-password" required></label><label>再次输入新密码<input type="password" name="repeat" autocomplete="new-password" required></label>
  <button class="soft wide">更新密码</button></form><div class="paper list"><h3>我的成就</h3>
  ${me.badges.map((b) => `<div class="line">${esc(b.name)}<small>${b.earned ? '已获得' : '未解锁'}</small></div>`).join('')}
  ${button('page', '管理好友 ' + icon('ChevronRight'), 'soft wide', 'Users')}</div></section></div>`

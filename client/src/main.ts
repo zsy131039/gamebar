@@ -1,4 +1,5 @@
 import './style.css'
+import { accessError, enter, loginWithInvite, verifyCallback } from './access.ts'
 import { brand } from './art.ts'
 import { briefing, prefs } from './bunker.ts'
 import type { Expedition, Cue } from '../../shared/src/lockdown.ts'
@@ -26,7 +27,12 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string
 const root = import.meta.env.BASE_URL
 const loginPath = root + 'login'
 const configured = endpoint?.startsWith('wss://') && url?.startsWith('https://') && !!key
-const auth = url?.startsWith('https://') && key ? createClient(url, key).auth : null
+const client =
+  url?.startsWith('https://') && key ? createClient(url, key, { auth: { detectSessionInUrl: false } }) : null
+const auth = client?.auth
+let verified = false,
+  authPending = false,
+  mailUntil = 0
 type Mode = 'menu' | 'tables' | 'horror'
 let mode: Mode = 'menu'
 function route(signed: boolean) {
@@ -153,7 +159,7 @@ function draw() {
           : mode === 'horror'
             ? briefing(me, lobby, expedition)
             : menu(lobby)
-        : panel(page, me, lobby, results)
+        : panel(page, me, lobby, results, verified)
   if (table && page !== 'House')
     v.insertAdjacentHTML(
       'afterbegin',
@@ -334,6 +340,7 @@ async function logout() {
   frame = []
   page = 'House'
   mode = 'menu'
+  verified = false
   practice = null
   signup = false
   from = -1
@@ -350,18 +357,6 @@ function note(text: string) {
   if (n) n.textContent = text
   else notice(text)
 }
-function authError(message: string) {
-  return (
-    (
-      {
-        'Invalid login credentials': '邮箱或密码错误',
-        'Email not confirmed': '请先在邮箱确认注册',
-        'User already registered': '该邮箱已注册',
-        'Failed to fetch': '无法连接账号服务，请稍后重试',
-      } as Record<string, string>
-    )[message] ?? message
-  )
-}
 document.addEventListener('submit', async (e) => {
   e.preventDefault()
   const form = e.target as HTMLFormElement
@@ -372,19 +367,23 @@ document.addEventListener('submit', async (e) => {
   try {
     if (form.id === 'auth') {
       if (session && !online) return connect()
-      if (!auth) return note('请先配置 Supabase 和 WSS 连接信息，再登录。')
+      if (!client) return note('账号服务尚未连接。')
+      if (authPending) return
       const input = { email: val('email').trim(), password: val('password') }
-      note(signup ? '正在注册…' : '正在登录…')
-      const { data, error } = signup
-        ? await auth.signUp({ ...input, options: { emailRedirectTo: location.origin + root } })
-        : await auth.signInWithPassword(input)
-      if (error) return note(authError(error.message))
-      if (!data.session) {
+      const register = signup
+      authPending = true
+      note(register ? '正在验证邀请码并注册…' : '正在验证邀请码并登录…')
+      try {
+        const login = await loginWithInvite(client, input, val('invite'), register)
+        session = login.session
+        verified = login.verified
         signup = false
-        draw()
-        return note('请按邮箱提示完成确认，再登录。')
+      } catch (err) {
+        note(err instanceof Error ? err.message : '登录未完成，请重试。')
+        return
+      } finally {
+        authPending = false
       }
-      session = data.session
       route(true)
       draw()
       await connect()
@@ -416,7 +415,7 @@ document.addEventListener('submit', async (e) => {
       if (val('pwd') !== val('repeat')) return notice('两次密码不一致')
       const { error } = await auth.updateUser({ password: val('pwd') })
       if (!error) form.reset()
-      notice(error ? authError(error.message) : '密码已更新')
+      notice(error ? accessError(error) : '密码已更新')
     } else if (form.id === 'report') {
       act({ type: 'report', match: val('match'), target: val('target'), reason: val('reason') })
       dialog.close()
@@ -441,7 +440,7 @@ function tap() {
   osc.start()
   osc.stop(audio.currentTime + 0.05)
 }
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   const el = (e.target as Element).closest<HTMLButtonElement>('button[data-action]')
   if (!el) return
   const a = el.dataset.action,
@@ -486,10 +485,34 @@ document.addEventListener('click', (e) => {
       el.innerHTML = icon(pwd.type === 'password' ? 'Eye' : 'EyeOff')
       break
     }
-    case 'signup':
+    case 'signup': {
+      if (authPending) break
+      const email = document.querySelector<HTMLInputElement>('#auth [name=email]')?.value || ''
       signup = !signup
       draw()
+      const input = document.querySelector<HTMLInputElement>('#auth [name=email]')
+      if (input) input.value = email
       break
+    }
+    case 'verifyMail': {
+      if (!session?.user.email || !auth || verified) return
+      if (Date.now() < mailUntil) return notice('请稍后再发送，记得检查垃圾邮件。')
+      el.disabled = true
+      try {
+        const { error } = await auth.signInWithOtp({
+          email: session.user.email,
+          options: { shouldCreateUser: false, emailRedirectTo: location.origin + root },
+        })
+        if (error) return notice(accessError(error))
+        mailUntil = Date.now() + 60000
+        notice('已请求发送验证邮件。请点击最新邮件中的链接，游戏可继续。')
+      } catch {
+        notice('验证邮件发送失败，稍后可重试。')
+      } finally {
+        el.disabled = false
+      }
+      break
+    }
     case 'logout':
       if (!active || confirm('正在对局，退出登录将计为中途退出。确定吗？')) void logout()
       break
@@ -611,31 +634,49 @@ document.addEventListener('click', (e) => {
       break
   }
 })
-if (auth) {
-  auth.onAuthStateChange((event, next) => {
-    if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') session = next
-    if (event === 'SIGNED_IN' && next && session?.user.id !== next.user.id) {
-      setTimeout(() => {
-        if (session?.user.id === next.user.id) return
-        if (session) {
-          location.reload()
-          return
-        }
-        session = next
-        practice = null
-        route(true)
-        draw()
-        void connect()
-      }, 0)
+let initialMessage = ''
+if (client && auth) {
+  try {
+    initialMessage = await verifyCallback(url, key)
+    const { data } = await auth.getSession()
+    if (data.session) {
+      const access = await enter(client, null)
+      if (access.allowed) {
+        session = data.session
+        verified = access.verified
+      } else initialMessage = initialMessage || '请使用邮箱、密码和邀请码登录。'
     }
+  } catch {
+    initialMessage = '暂时无法检查登录状态，请重试。'
+  }
+  auth.onAuthStateChange((event, next) => {
+    if (
+      (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') &&
+      session &&
+      next?.user.id === session.user.id
+    )
+      session = next
     if (event === 'SIGNED_OUT' && session) {
       session = null
       queueMicrotask(() => void logout())
     }
+    if (event === 'SIGNED_IN' && session && next && session.user.id !== next.user.id) location.reload()
   })
-  const initial = await auth.getSession()
-  session = initial.data.session
+  window.addEventListener('focus', async () => {
+    if (!session || verified || page !== 'Settings') return
+    const current = session.user.id
+    try {
+      const status = await enter(client, null)
+      if (session?.user.id === current && status.verified) {
+        verified = true
+        if (page === 'Settings' && !document.activeElement?.closest('form')) draw()
+      }
+    } catch {
+      /* 下次打开设置时再检查。 */
+    }
+  })
 }
 route(!!session)
 draw()
+if (initialMessage) note(initialMessage)
 if (session) await connect()
