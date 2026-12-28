@@ -263,3 +263,55 @@
   background: none;
   padding: 0;
 }
+#stick {
+  position: absolute;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: clamp(110px, 29vw, 138px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #dbfffb69;
+  background: radial-gradient(circle, #152a36bb 39%, #162f37aa 40%, #0f171666 66%, #9dc7c738 68%);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+#stick i {
+  border-radius: 100%;
+  width: 43%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 40% 20%, #d9f4eda1, #5c848e82);
+  border: 1px solid #e9ffffa1;
+  pointer-events: none;
+}
+#use.near {
+  background: #65dfc9;
+  color: #0b2221;
+  box-shadow: 0 0 20px #54fcdc6b;
+}
+@media (pointer: fine) and (min-width: 761px) {
+  body:not(.touch) #stick {
+    display: none;
+  }
+}
+@media (max-height: 550px) {
+  .gear {
+    flex-direction: row;
+    align-items: end;
+    gap: 5px;
+  }
+  .gear button {
+    font-size: 13px;
+    padding: 6px;
+  }
+  .gear #fire {
+    min-width: 80px;
+    min-height: 48px;
+  }
+  .dungeon .hint {
+    bottom: 30%;
+  }
+  #stick {
+    width: 104px;
+  }
+}

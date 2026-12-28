@@ -10,6 +10,15 @@ export class Studio {
   yaw = 0.16
   face = false
   private observer: ResizeObserver
+  private raf = 0
+  private last = 0
+  private run = (t: number) => {
+    this.raf = requestAnimationFrame(this.run)
+    if (this.renderer.domElement.hidden || document.hidden || t - this.last < 1000 / 30) return
+    this.last = t
+    this.model.animate(t)
+    this.render()
+  }
   private abort = new AbortController()
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true })
@@ -55,8 +64,9 @@ export class Studio {
     )
     this.observer = new ResizeObserver(() => this.render())
     this.observer.observe(canvas)
+    if (canvas.closest('.runway')) this.raf = requestAnimationFrame(this.run)
   }
-  render(y = this.face ? 1.59 : 0.94, span = this.face ? 0.65 : 2.07, pitch = 0) {
+  render(y = this.face ? 1.49 : 0.93, span = this.face ? 1.13 : 2.04, pitch = 0) {
     const el = this.renderer.domElement,
       w = el.clientWidth,
       h = el.clientHeight
@@ -66,6 +76,7 @@ export class Studio {
       this.renderer.setPixelRatio(ratio)
       this.renderer.setSize(w, h, false)
     }
+    this.renderer.setViewport(0, 0, w, h)
     this.model.rotation.y = this.yaw
     const camera = this.camera
     camera.top = span / 2
@@ -83,6 +94,7 @@ export class Studio {
     return true
   }
   dispose() {
+    cancelAnimationFrame(this.raf)
     this.abort.abort()
     this.observer.disconnect()
     this.model.dispose()

@@ -1,4 +1,5 @@
 import './style.css'
+import { SocialPanel } from './social.ts'
 import { Shop } from './shop.ts'
 import { drawPortraits } from './portraits.ts'
 import { accessError, enter, loginWithInvite, verifyCallback } from './access.ts'
@@ -90,7 +91,13 @@ function tick() {
 }
 window.setInterval(tick, 1000)
 let shop: Shop | undefined
+const social = new SocialPanel(act)
 function draw() {
+  social.sync(
+    session && lobby ? me : null,
+    table ? 'table-' + table.id : expedition ? 'horror' : 'lobby',
+    expedition?.match ? 'game' : page === 'House' && mode === 'menu' && !table ? 'menu' : 'panel',
+  )
   if (shop && (!session || !me || page !== 'Store' || expedition?.match)) {
     shop.dispose()
     shop = undefined
@@ -155,6 +162,7 @@ function draw() {
   }
   document.body.className = (me.settings.low ? 'low ' : '') + (me.settings.touch ? 'touch' : '')
   app.innerHTML = shell(me, page, lobby)
+  social.attach()
 
   const v = document.getElementById('view')!
   v.innerHTML =
@@ -294,6 +302,15 @@ async function connect() {
     r.onMessage('cue', (cue: Cue) => {
       if (epoch === generation) world?.cue(cue)
     })
+    r.onMessage('roster', (v) => {
+      if (epoch === generation) social.receivePeople(v)
+    })
+    r.onMessage('line', (v) => {
+      if (epoch === generation) social.receiveLine(v)
+    })
+    r.onMessage('messages', (v) => {
+      if (epoch === generation) social.receive(v)
+    })
     r.onMessage('notice', notice)
     r.onMessage('results', (v: Person[]) => {
       results = v
@@ -308,6 +325,7 @@ async function connect() {
     })
     r.onReconnect(() => {
       online = true
+      social.reconnected()
       state()
       remember(r!)
       act({ type: 'refresh' })

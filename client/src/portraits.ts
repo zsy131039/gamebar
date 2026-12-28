@@ -42,7 +42,7 @@ export async function drawPortraits() {
       const [key, look] = entry
       tried.add(key)
       await studio.show(look, true)
-      studio.render(1.55, 0.76)
+      studio.render(1.46, 0.905)
       if (portraits.size >= 32) portraits.delete(portraits.keys().next().value!)
       portraits.set(key, canvas.toDataURL('image/webp'))
     }

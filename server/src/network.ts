@@ -23,7 +23,7 @@ export async function launch(
       this.roomId = 'gamebar'
       this.autoDispose = false
       this.patchRate = null
-      this.maxMessagesPerSecond = 12
+      this.maxMessagesPerSecond = 20
       this.onMessage('act', (client, action) => hall.action(client, action))
     }
     async onJoin(c: Client) {

@@ -21,6 +21,7 @@ import { Store, friendly, type Settlement } from './store.ts'
 export { GRACE_SECONDS }
 const engines = { five: Five, go: Go, chess: Chess, cards: Landlord }
 type Link = { sessionId: string; send: (name: string, payload: unknown) => void }
+import { Social } from './social.ts'
 import { Lockdown } from './lockdown.ts'
 export type Member = {
   id: string
@@ -89,6 +90,7 @@ class Desk {
 }
 export class Hall {
   underground = new Lockdown(this)
+  social = new Social(this)
   members = new Map<string, Member>()
   desks = Array.from({ length: TABLES }, (_, i) => new Desk(i + 1))
   store: Store
@@ -109,6 +111,7 @@ export class Hall {
     this.lobby()
   }
   lobby() {
+    this.social.prune()
     const rooms = this.desks.map((d) => d.summary())
     const online = [...this.members.values()].filter((m) => m.link).length
     for (const { account, link } of this.members.values()) {
@@ -175,8 +178,23 @@ export class Hall {
   async action(link: Link, a: Action) {
     const m = this.session(link)
     if (!m || m.link !== link) return
-    if (a && (a.type === 'walk' || a.type === 'shoot' || a.type === 'torch')) {
+    if (
+      a &&
+      (a.type === 'move' ||
+        a.type === 'interact' ||
+        a.type === 'walk' ||
+        a.type === 'shoot' ||
+        a.type === 'torch')
+    ) {
       this.underground.control(m, a)
+      return
+    }
+    if (a && (a.type === 'roster' || a.type === 'messages' || a.type === 'say' || a.type === 'flag')) {
+      try {
+        await this.social.handle(m, a)
+      } catch (err) {
+        link.send('notice', friendly(err))
+      }
       return
     }
     if (m.busy) {

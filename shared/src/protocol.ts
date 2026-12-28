@@ -19,7 +19,13 @@ export function checkReputation(mode: Game | 'battle' | 'hide' | 'horror', score
 }
 export type Move =
   { at: number } | { pass: true } | { from: number; to: number } | { bid: number } | { cards: number[] }
+export type ChatLine = { id: string; author: string; name: string; at: number; body: string }
+export type ChatState = { channel: string; messages: ChatLine[] }
+export type Online = Pick<Person, 'id' | 'name' | 'look'>
 export type Action =
+  | { type: 'roster' | 'messages' }
+  | { type: 'say'; channel: string; body: string }
+  | { type: 'flag'; target: string; message?: string; reason: string; channel: string }
   | import('./lockdown.ts').Controls
   | { type: 'underground' | 'begin' | 'depart' }
   | { type: 'video'; settings: import('./lockdown.ts').Video }

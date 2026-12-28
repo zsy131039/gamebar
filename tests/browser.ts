@@ -153,6 +153,26 @@ try {
     const a = await player(0, 1366),
       b = await player(1, 390)
     if (!process.argv.includes('--horror')) {
+      for (const p of [a, b]) {
+        await p.click('nav [data-value=House]')
+        await p.click('[data-social=chat]')
+      }
+      await a.fill('.compose input', '大家好 <hello>')
+      await a.press('.compose input', 'Enter')
+      await b.getByText('大家好 <hello>').waitFor()
+      await b.screenshot({ path: '.test-output/lobby-chat.png' })
+      await b.click('[data-social=line]')
+      await b.fill('.complaint textarea', '本地测试举报')
+      await b.click('.complaint .primary')
+      await b.getByText('举报已提交，等待人工核实').waitFor()
+      for (const p of [a, b]) {
+        await p.keyboard.press('Escape')
+        await p.click('[data-action=tables]')
+      }
+      await a.keyboard.press('Tab')
+      await a.click('[data-social=friend]')
+      await a.getByText('已申请').waitFor()
+      await a.keyboard.press('Tab')
       await a.locator('[data-action=open]').first().click()
       await a.click('[data-value="1,five"]')
       await b.click('[data-action=join]')
@@ -251,15 +271,24 @@ try {
     await a.click('#torch')
     await a.getByText('手电 · 关').waitFor()
     await a.click('#torch')
-    const mate = process.argv.includes('--horror')
-      ? null
-      : b.waitForResponse((r) => r.url().endsWith('/01.glb') && r.url().includes('/wardrobe/M39/') && r.ok())
+    const mate = !process.argv.includes('--horror')
     await b.click('[data-action=underground]')
-    await mate
+    if (mate) assert.equal(f.hall.underground.people[0].m.account.look.wear?.suit, '01')
     await b.locator('.world').waitFor()
     await b.getByText('奖励 80%', { exact: false }).first().waitFor()
     await b.screenshot({ path: '.test-output/dungeon-mobile.png' })
-    await a.click('#fire')
+    await a.keyboard.press('t')
+    await b.click('[data-social=chat]')
+    await a.fill('.compose input', '向北走！')
+    await a.keyboard.press('Enter')
+    await b.getByText('向北走！').waitFor()
+    await b.screenshot({ path: '.test-output/room-chat.png' })
+    await b.click('[data-social=close]')
+    await a.keyboard.press('Escape')
+    await a.keyboard.press('Tab')
+    await a.locator('.player-line').nth(1).waitFor()
+    await a.keyboard.press('Tab')
+    await a.locator('.world').click()
     await a.locator('#fire:disabled').waitFor()
     await a.click('#adjust')
     await a.selectOption('#video select', 'low')
@@ -274,13 +303,38 @@ try {
       assert.equal(await p.locator('.dungeon canvas').count(), 1)
       assert.equal(await p.getByText(/地图/).count(), 0)
     }
-    await a.locator('.world').click({ position: { x: 670, y: 740 } })
+    await a.locator('.world').click({ button: 'right' })
+    await a.getByText('手电 · 关').waitFor()
+    await a.locator('.world').click({ button: 'right' })
+    await a.keyboard.down('w')
     for (let i = 0; i < 50 && u.people[0].z >= 16.5; i++) await a.waitForTimeout(70)
+    await a.keyboard.up('w')
     assert(u.people[0].z < 16.5)
+    const pad = await b.locator('#stick').boundingBox()
+    assert.ok(pad)
+    await b.mouse.move(pad.x + pad.width * 0.5, pad.y + pad.height * 0.18)
+    await b.mouse.down()
+    await b.waitForTimeout(380)
+    await b.mouse.up()
+    assert(u.people[1].z < 16.5)
     if (mate) {
       await b.waitForTimeout(650)
       await b.screenshot({ path: '.test-output/teammate.png' })
     }
+    const door = u.map.doors[0]
+    Object.assign(u.people[0], {
+      x: door.x - Number(door.alongX),
+      z: door.z - Number(!door.alongX),
+      until: 0,
+    })
+    await a.getByText('开启捷径 · E').waitFor()
+    await a.keyboard.press('e')
+    await a.getByText('隔离门已开启，队友也能通过').waitFor()
+    assert.equal(u.opened & 1, 1)
+    Object.assign(u.people[1], { x: 1.5, z: 1.5, until: 0 })
+    await b.locator('#use').getByText('拾取保险丝').waitFor()
+    await b.click('#use')
+    await a.getByText('搜集保险丝 · 1/3').waitFor()
     u.fright = Date.now()
     u.people[1].immune = 0
     await b.getByText('有东西靠近了…').waitFor()
@@ -296,7 +350,7 @@ try {
     assert.equal(new URL(a.url()).pathname, '/gamebar/login')
     assert.equal(errors.length, 0)
     console.log(
-      '界面验证通过：登录、十桌、手机对局、结算、购买装备、资料保存、刷新重连、围棋 AI、地下封锁双端联机、点地移动、突脸、画质和登出跳转',
+      '界面验证通过：登录、十桌、手机对局、结算、购买装备、资料保存、刷新重连、围棋 AI、地下封锁双端联机、键盘与摇杆、突脸、画质和登出跳转',
     )
   }
 } finally {

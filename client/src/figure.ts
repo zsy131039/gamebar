@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { blockRig } from './block-rig.ts'
+import { Fabric } from './fabric.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { Look } from '../../shared/src/protocol.ts'
@@ -19,81 +21,76 @@ function release(root: T.Object3D) {
   resources.forEach((r) => r.dispose())
 }
 
-// 每个角色单独保存骨架和材质。换装时只下载变更的部件，整套就绪后再替换。
+// 按服装编号生成分块版型，头饰和耳机保留原有 GLB 并绑定至新头部。
 export class Figure extends T.Group {
-  private parts = new Map<string, T.Group>()
   private revision = 0
-  private joints: { bone: T.Bone; dir: number; arm: boolean }[] = []
+  private rig?: ReturnType<typeof blockRig>
+  private cloth = new Fabric()
+  private seed = Math.random() * 4
+  private last = 0
+  private stride = 0
+  private pace = 0
+  private blinkAt = 0
   async dress(look: Look, lite: boolean) {
     if (!human(look.model)) throw Error('未知的人物')
     const seq = ++this.revision
-    const base = wardrobeURL + look.model + (lite ? '/lite/' : '/')
-    const w = look.wear ?? {}
-    const ids = [
-      '00',
-      w.shoes ?? '33',
-      w.suit,
-      w.top,
-      w.pants,
-      w.audio,
-      w.hat,
-      w.scarf,
-      w.eyes,
-      w.mouth,
-    ].filter((s): s is string => !!s && /^\d\d$/.test(s))
-    if (!w.suit && (!w.top || !w.pants)) ids.push('basic')
-    const paths = ids.map((id) => base + id + '.glb')
-    const fresh = new Map<string, T.Group>()
-    const loaded = await Promise.allSettled(
-      paths
-        .filter((url) => !this.parts.has(url))
-        .map(async (url) => {
-          const part = (await loader.loadAsync(url)).scene
-          fresh.set(url, part)
-        }),
+    const rig = blockRig(look, lite, this.cloth)
+    const ids = [look.wear?.hat, look.wear?.audio].filter(
+      (id): id is string => !!id && ['07', '25', '26', '27', '29'].includes(id),
     )
-    const failed = loaded.find((x) => x.status === 'rejected')
-    if (seq !== this.revision || failed) {
-      fresh.forEach(release)
+    const results = await Promise.allSettled(
+      ids.map(async (id) => {
+        const item = (
+          await loader.loadAsync(wardrobeURL + look.model + (lite ? '/lite/' : '/') + id + '.glb')
+        ).scene
+        item.scale.set(id === '29' ? 2.83 : 3.6, id === '29' ? 2.21 : 2.56, 3.16)
+        item.position.set(0, -1.653 * item.scale.y, 0.055)
+        rig.face.group.add(item)
+      }),
+    )
+    if (seq !== this.revision || results.some((r) => r.status === 'rejected')) {
+      release(rig.root)
       if (seq !== this.revision) return false
       throw Error('装扮加载失败')
     }
-    for (const [url, part] of this.parts)
-      if (!paths.includes(url)) {
-        this.remove(part)
-        release(part)
-        this.parts.delete(url)
-      }
-    fresh.forEach((part, url) => {
-      this.parts.set(url, part)
-      this.add(part)
-    })
-    const body = this.parts.get(paths[0])!
-    for (const obj of body.children) {
-      if (obj.name === 'Natural_Eyes') obj.visible = !w.eyes
-      if (obj.name === 'Body_Arms') obj.visible = !w.suit && (!w.top || w.top === '08' || w.top === '37')
-      if (obj.name === 'Body_Legs') obj.visible = !!w.suit || ['12', '34', '21', '23'].includes(w.pants ?? '')
-    }
-    for (const obj of this.parts.get(base + 'basic.glb')?.children ?? []) {
-      if (/^(Shell|Sleeves|Collar)_/.test(obj.name)) obj.visible = !w.top
-      if (/^(Leg|Waist|Finish)_/.test(obj.name)) obj.visible = !w.pants
-    }
-    // 独立 GLB 使用相同关节名、各自的逆绑定矩阵，同步施加步态。
-    this.joints = []
-    this.traverse((o) => {
-      if (o instanceof T.Bone && /^(Thigh|UpperArm)[LR]$/.test(o.name))
-        this.joints.push({ bone: o, dir: o.name.endsWith('R') ? 1 : -1, arm: o.name.startsWith('UpperArm') })
-    })
+    release(this)
+    this.clear()
+    this.rig = rig
+    this.add(rig.root)
     return true
   }
-  walk(swing: number) {
-    for (const { bone, dir, arm } of this.joints) bone.rotation.x = dir * swing * (arm ? -0.65 : 1)
+  animate(t: number, moving = 0) {
+    if (!this.rig) return
+    const dt = this.last ? Math.max(0.001, Math.min(0.08, (t - this.last) / 1000)) : 1 / 60
+    this.last = t
+    const time = t / 1000 + this.seed
+    this.pace += (moving - this.pace) * (1 - Math.exp(-dt * 13))
+    this.stride += dt * (8 + this.pace * 2)
+    const swing = Math.sin(this.stride) * this.pace
+    const { body, face, joints } = this.rig
+    if (!this.blinkAt) this.blinkAt = t + 1350 + this.seed * 410
+    const blink = t - this.blinkAt
+    if (blink > 210) this.blinkAt = t + 2100 + Math.random() * 3800
+    face.paint(Math.min(1, Math.abs(blink - 86) / (blink < 86 ? 86 : 124)))
+    face.group.rotation.set(
+      0.019 * Math.sin(time * 1.9),
+      0.11 * Math.sin(time * 0.86),
+      0.029 * Math.sin(time * 1.4) + 0.025 * swing,
+    )
+    body.position.y = Math.sin(time * 2.4) * 0.007 + 0.024 * Math.abs(swing)
+    body.rotation.y = 0.05 * swing
+    for (const { side, arm, leg, hand, shin } of joints) {
+      arm.rotation.set(-side * swing * 0.34, 0, side * (0.052 + 0.019 * Math.sin(time * 2.4)))
+      leg.rotation.x = side * swing * 0.38
+      hand.rotation.x = -0.093 - 0.11 * this.pace
+      shin.rotation.x = Math.max(0, -side * swing) * 0.43
+    }
+    this.cloth.step(dt, this.rotation.y, this.pace, time)
   }
   dispose() {
     this.revision++
-    this.parts.forEach(release)
-    this.parts.clear()
+    release(this)
     this.clear()
-    this.joints = []
+    this.rig = undefined
   }
 }

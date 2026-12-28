@@ -34,7 +34,7 @@ export function briefing(me: Account, l: Lobby, s: Expedition | null) {
  <div class="brief">
  <section class="paper"><small>B4　/　隔离区</small><h2>地下封锁</h2>
  <h3>找到三枚保险丝，恢复供电。</h3><p>与所有存活队员一起赶到出口。前两次被抓会送回安全区，第三次死亡后可以观战。</p>
- <p>点地面移动，拖动画面转向。靠近目标自动互动。怪物接近时按震退枪，充能后可再次发射。</p>
+ <p>摇杆或 WASD 移动，拖动转向。接近保险丝、捷径门或出口，点互动或按 E。电脑左键发射、右键开关灯、T 聊天、Tab 查看队员。</p>
  <p class="warn">含频繁突脸与突发音效。可开启减弱惊吓，音量调到零即可静音。</p>
  ${controls(prefs(me))}
  ${me.settings.low ? '<small>账号已开启低配模式，将优先使用低画质。</small>' : ''}

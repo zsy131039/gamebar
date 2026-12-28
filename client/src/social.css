@@ -1,0 +1,254 @@
+#social {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 6;
+  max-width: calc(100vw - 28px);
+}
+#social:empty {
+  display: none;
+}
+body:has(#social:not(:empty)) .home {
+  padding-bottom: 90px;
+}
+.social-launch {
+  display: flex;
+  gap: 6px;
+}
+.social-launch button {
+  background: #155c4c;
+  color: #fffdf0;
+  border-radius: 24px;
+  box-shadow: 0 4px 16px #122e3426;
+  border: 1px solid #ffffff55;
+}
+.social-launch b {
+  background: #dc5e3a;
+  padding: 1px 6px;
+  border-radius: 20px;
+  font-size: 13px;
+}
+#social.in-world .social-launch button {
+  background: #0c1d23e6;
+  font-size: 13px;
+  padding: 10px;
+}
+#social.in-world:has(.social-launch) {
+  top: 211px;
+  bottom: auto;
+}
+.social-panel {
+  background: #fffef9;
+  width: min(388px, calc(100vw - 28px));
+  border-radius: 21px;
+  overflow: hidden;
+  border: 1px solid #cbdacd;
+  box-shadow: 0 14px 66px #00171740;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 36px);
+  overscroll-behavior: contain;
+}
+.social-top,
+.compose,
+.player-line,
+.player-line > div > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.social-top {
+  background: #155c4c;
+  color: #fff;
+  padding: 12px 15px;
+}
+.social-top strong {
+  flex: 1;
+  font-size: 16px;
+}
+.social-top button {
+  background: #ffffff1c;
+  color: white;
+  font-size: 13px;
+  padding: 9px;
+}
+.social-top button:last-child span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.social-content {
+  padding: 15px;
+  overflow: auto;
+  height: clamp(168px, 44dvh, 425px);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.social-content small {
+  font-size: 12px;
+  color: #60716c;
+}
+.social-content article {
+  padding: 9px 0;
+}
+.social-content article p {
+  font-size: 15px;
+  padding: 9px 12px;
+  border-radius: 4px 16px 16px;
+  background: #f2eee6;
+  width: fit-content;
+  max-width: 90%;
+  text-align: left;
+  margin-top: 3px;
+  white-space: pre-wrap;
+}
+.social-content .own {
+  text-align: right;
+}
+.social-content .own p {
+  margin-left: auto;
+  background: #d8eee0;
+  border-radius: 16px 4px 16px 16px;
+}
+.social-content article button {
+  color: #176554;
+  font-size: 13px;
+  background: #e8f2eb;
+  padding: 7px 10px;
+}
+.social-content article small button {
+  padding: 4px 8px;
+  background: none;
+  color: #88574c;
+}
+.social-content .player-line {
+  gap: 13px;
+  border-bottom: 1px solid #214e3920;
+  padding: 12px 0;
+}
+.player-line > div {
+  min-width: 0;
+}
+.player-line > div > div {
+  gap: 6px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+.player-line button[data-social='flag'] {
+  background-color: #fff0e7;
+  color: #983e27;
+}
+.empty-chat {
+  margin: 42px auto;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.compose {
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+.compose input {
+  min-width: 0;
+  flex: 1;
+  background: #f5f5eb;
+  border: 1px solid #d9e2d7;
+  border-radius: 14px;
+  padding: 10px;
+}
+.complaint blockquote {
+  margin: 12px 0;
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.complaint textarea {
+  min-height: 84px;
+}
+@media (max-height: 510px) {
+  #social.in-world:has(.social-launch) {
+    top: 95px;
+    bottom: auto;
+  }
+  #social.in-world .social-launch button {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .social-content {
+    height: auto;
+    min-height: 120px;
+  }
+  .social-panel {
+    max-height: calc(100dvh - 28px);
+  }
+}
+.inline-social {
+  display: flex;
+  margin-left: auto;
+  gap: 5px;
+  margin-right: 10px;
+}
+.inline-social button {
+  background: #ffffff18;
+  border: 1px solid #ffffff38;
+  color: white;
+  padding: 9px 11px;
+}
+.in-world .social-panel {
+  background: #0d1b21f5;
+  border-color: #38525a;
+  color: #eaf5f4;
+}
+.in-world .social-top {
+  background: #203c43;
+}
+.in-world .social-content small,
+.in-world .empty-chat {
+  color: #bad2ce;
+}
+.in-world .social-content article p,
+.in-world .complaint blockquote {
+  background: #233a42;
+  color: #f6faf9;
+}
+.in-world .social-content .own p {
+  background: #23584e;
+}
+.in-world .compose,
+.in-world .player-line {
+  border-color: #406168;
+}
+.in-world .compose input,
+.in-world textarea {
+  background: #162b32;
+  color: white;
+  border-color: #456169;
+}
+.in-world .compose input::placeholder {
+  color: #a3bbbb;
+}
+.in-world .social-content article small button {
+  color: #ffc496;
+}
+@media (max-width: 750px) {
+  .inline-social button {
+    padding: 10px;
+  }
+  .inline-social button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .inline-social {
+    gap: 3px;
+    margin-right: 2px;
+  }
+  .strip:has(.inline-social) {
+    gap: 6px;
+  }
+  .strip:has(.inline-social) strong {
+    font-size: 13px;
+  }
+}

@@ -1,5 +1,7 @@
 import {
   clear,
+  layout,
+  nearbyDoor,
   distance,
   floor,
   fuses,
@@ -24,12 +26,14 @@ type Runner = Pos & {
   torch: boolean
   ready: number
   yaw: number
+  drive: Pos
+  until: number
   route: Pos[]
   idle: number
   immune: number
 }
 const nest = { x: 12.5, z: 7.5 }
-const patrol = [nest, { x: 21.5, z: 9.5 }, { x: 19.5, z: 1.5 }, { x: 5.5, z: 5.5 }, { x: 9.5, z: 13.5 }]
+const patrol = [nest, { x: 21.5, z: 9.5 }, { x: 19.5, z: 1.5 }, { x: 4.5, z: 5.5 }, { x: 9.5, z: 13.5 }]
 function advance(a: Pos, route: Pos[], speed: number) {
   const b = route[0]
   if (!b) return
@@ -53,6 +57,8 @@ function runner(m: Member, late: boolean, now: number): Runner {
     safe: false,
     torch: true,
     ready: 0,
+    drive: { x: 0, z: 0 },
+    until: 0,
     yaw: 0,
     route: [],
     immune: now + 5000,
@@ -64,6 +70,9 @@ export class Lockdown {
   prior = new Set<string>()
   pending = new Set<string>()
   retries = new Set<ReturnType<typeof setTimeout>>()
+  seed = 0
+  opened = 0
+  map = layout(0)
   created = 0
   started = 0
   match: string | null = null
@@ -107,6 +116,8 @@ export class Lockdown {
         return { id, name, look, badge, late, hits, safe, online: !!m.link }
       }),
       match: this.match,
+      seed: this.seed,
+      opened: this.opened,
       started: this.started,
       now: Date.now(),
       fuses: this.fuses,
@@ -143,6 +154,9 @@ export class Lockdown {
     )
     const now = Date.now()
     this.started = now
+    this.seed = crypto.getRandomValues(new Uint32Array(1))[0]
+    this.opened = 0
+    this.map = layout(this.seed)
     this.match = crypto.randomUUID()
     this.fuses = 0
     this.power = false
@@ -162,20 +176,36 @@ export class Lockdown {
   control(m: Member, a: Controls, now = Date.now()) {
     const p = this.find(m)
     if (!this.playing || a.match !== this.match || !p || p.hits >= 3 || p.safe) return
-    if (a.type === 'walk') {
-      if (![a.x, a.z, a.heading].every(Number.isFinite) || !floor(a.x, a.z)) return
-      p.route = path(p, a)
+    if (a.type === 'interact') {
+      const index = nearbyDoor(p, this.map)
+      if (index >= 0) {
+        this.opened |= 1 << index
+        this.map = layout(this.seed, this.opened)
+        this.sync()
+        m.link?.send('notice', '隔离门已开启，队友也能通过')
+      } else if (!this.objectives(p)) m.link?.send('notice', '靠近保险丝、配电箱、出口或隔离门再互动')
+    } else if (a.type === 'move') {
+      if (![a.x, a.z, a.heading].every(Number.isFinite)) return
+      const length = Math.max(1, Math.hypot(a.x, a.z))
+      p.drive = { x: a.x / length, z: a.z / length }
+      p.until = now + 350
+      p.route = []
+      p.yaw = a.heading % (Math.PI * 2)
+    } else if (a.type === 'walk') {
+      p.until = 0
+      if (![a.x, a.z, a.heading].every(Number.isFinite) || !floor(a.x, a.z, this.map.grid)) return
+      p.route = path(p, a, this.map.grid)
       p.yaw = a.heading % (2 * Math.PI)
     } else if (a.type === 'torch') p.torch = !p.torch
     else {
       if (p.ready > now) return
       p.ready = now + 4300
       this.cue('gun')
-      if (distance(p, this.beast) <= 4.4 && clear(p, this.beast, 0.01)) {
+      if (distance(p, this.beast) <= 4.4 && clear(p, this.beast, 0.01, this.map.grid)) {
         this.stun = now + 5100
         this.hunt = 0
         const away = [...patrol].sort((a, b) => distance(p, b) - distance(p, a))[0]
-        this.trail = path(this.beast, away).slice(0, 3)
+        this.trail = path(this.beast, away, this.map.grid).slice(0, 3)
         this.cue('stun')
       }
     }
@@ -197,26 +227,31 @@ export class Lockdown {
     ])
   }
   objectives(p: Runner) {
-    const near = (pos: Pos) => distance(p, pos) < 0.63 && clear(p, pos, 0.01)
+    const near = (pos: Pos) => distance(p, pos) < 0.88 && clear(p, pos, 0.01, this.map.grid)
     for (const [i, f] of fuses.entries())
       if (!(this.fuses & (1 << i)) && near(f)) {
         this.fuses |= 1 << i
         this.cue('fuse')
         this.sync()
+        return true
       }
     if (this.fuses === 7 && !this.power && near(switchBox)) {
       this.power = true
       this.cue('power')
       this.sync()
+      return true
     }
     if (this.power && near(gate)) {
       p.safe = true
       p.route = []
       this.cue('escape')
+      p.until = 0
       this.sync()
+      return true
     }
   }
   capture(p: Runner, now: number) {
+    p.until = 0
     p.hits++
     p.route = []
     p.immune = now + 12000
@@ -245,8 +280,13 @@ export class Lockdown {
     if (!this.playing) return
     const active = this.alive.filter((p) => !p.safe && p.m.link)
     for (const p of active) {
-      advance(p, p.route, 0.105)
-      this.objectives(p)
+      if (p.until > now) {
+        for (const key of ['x', 'z'] as const) {
+          const to = { x: p.x, z: p.z }
+          to[key] += p.drive[key] * 0.105
+          if (clear(p, to, 0.13, this.map.grid)) p[key] = to[key]
+        }
+      } else advance(p, p.route, 0.105)
     }
     if (this.check(now)) return
     const targets = active.filter((p) => !p.safe && now >= p.immune)
@@ -260,7 +300,7 @@ export class Lockdown {
       this.danger = now + 83000
       this.nextPath = 0
       if (distance(this.beast, closest) > 6) {
-        const approach = path(closest, this.beast)
+        const approach = path(closest, this.beast, this.map.grid)
         if (approach[5]) this.beast = { ...approach[5] }
       }
       this.cue('danger')
@@ -268,14 +308,14 @@ export class Lockdown {
     if (now < this.stun) advance(this.beast, this.trail, 0.085)
     else if (closest) {
       if (now < this.hunt && now >= this.nextPath) {
-        this.trail = path(this.beast, closest)
+        this.trail = path(this.beast, closest, this.map.grid)
         this.nextPath = now + 600
       } else if (now >= this.hunt && !this.trail.length)
-        this.trail = path(this.beast, patrol[this.patrol++ % patrol.length])
+        this.trail = path(this.beast, patrol[this.patrol++ % patrol.length], this.map.grid)
       advance(this.beast, this.trail, now < this.hunt ? 0.099 : 0.037)
       if (
         distance(closest, this.beast) < 0.52 &&
-        clear(closest, this.beast, 0.01) &&
+        clear(closest, this.beast, 0.01, this.map.grid) &&
         distance(closest, spawn) > 0.95
       ) {
         this.capture(closest, now)

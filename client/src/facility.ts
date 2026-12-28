@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { floor, plan, fuses, gate, switchBox, tile } from '../../shared/src/lockdown.ts'
+import { type Layout, fuses, gate, switchBox, tile } from '../../shared/src/lockdown.ts'
 import { block } from './models.ts'
 function finish(kind: 'wall' | 'floor' | 'roof') {
   const sheet = document.createElement('canvas')
@@ -46,7 +46,9 @@ function finish(kind: 'wall' | 'floor' | 'roof') {
   return new T.MeshStandardMaterial({ map: t, roughness: 0.76 })
 }
 // 静态结构按材质合批，房间数量不影响网络消息大小。
-export function facility(scene: T.Scene) {
+export function facility(scene: T.Scene, map: Layout) {
+  const plan = map.grid
+  const floor = (x: number, z: number) => !!plan[z]?.[x] && plan[z][x] !== '#'
   const bins = new Map<string, T.Matrix4[]>()
   const wall = finish('wall'),
     deck = finish('floor'),
@@ -60,11 +62,46 @@ export function facility(scene: T.Scene) {
       const X = (x + 0.5) * tile,
         Z = (z + 0.5) * tile
       if (!floor(x, z)) {
-        add('wall', X, 1.65, Z, tile, 3.3, tile)
+        add(x < 8 ? 'west' : x > 16 ? 'east' : 'wall', X, 1.65, Z, tile, 3.3, tile)
         continue
+      }
+      if (plan[z][x] === 'X') {
+        // 堆货、倒塌的设备架和成排的通风机。
+        const type = (x * 13 + z * 5) % 3
+        for (let i = 0; i < (type === 2 ? 3 : 2); i++) {
+          const u = X + (i === 0 ? -0.82 : 0.82),
+            v = Z + (i === 2 ? 0.85 : -0.23),
+            h = type === 0 ? 1.66 + i * 0.7 : type === 1 ? 2.85 : 1.27
+          add(
+            type === 0 ? '#835644' : type === 1 ? '#516772' : '#384350',
+            u,
+            h / 2,
+            v,
+            1.55,
+            h,
+            i === 2 ? 1.05 : 2.12,
+          )
+          for (const k of [-1, 1]) {
+            add('#202830', u, h * 0.71, v + k * 1.066, 1.56, 0.25, 0.047)
+            add('!#a56c34', u, h * 0.71, v + k * 1.092, 0.43, 0.075, 0.024)
+            for (const a of [-0.66, 0.66]) add('#303842', u + a, h * 0.5, v + k * 1.08, 0.08, h, 0.07)
+          }
+        }
+        add('#303842', X, 0.37, Z + 1.05, 3.5, 0.74, 1.33)
+      }
+      if (z === 7 || z === 13 || x === 3 || x === 19) {
+        add(x < 8 ? '!#a56c34' : x > 16 ? '!#4c8d88' : '!#7c678d', X, 0.011, Z, 0.6, 0.016, 0.04)
       }
       add('deck', X, -0.055, Z, tile, 0.11, tile)
       add('roof', X, 3.34, Z, tile, 0.08, tile)
+      // 仓库的承重梁、冷却机房的排风格栅与泵区导向灯。
+      if (x < 8 && z % 3 === 1) {
+        add('#835644', X, 2.88, Z, tile, 0.31, 0.18)
+        for (const i of [-1, 1]) add('#303842', X + i * 1.17, 3.02, Z, 0.15, 0.64, 0.32)
+      } else if (x > 16 && z % 2 === 0) {
+        add('#202830', X, 3.179, Z, 1.17, 0.18, 1.43)
+        for (let i = -3; i <= 3; i++) add('#6c8380', X, 3.066, Z + 0.169 * i, 1.26, 0.052, 0.079)
+      }
       const side = !floor(x, z - 1) && !floor(x, z + 1)
       const steel = '#303842'
       for (const sign of [-1, 1]) {
@@ -97,17 +134,25 @@ export function facility(scene: T.Scene) {
       }
     }
   const cube = new T.BoxGeometry()
+  const west = wall.clone(),
+    east = wall.clone()
+  west.color.set('#ffab7d')
+  east.color.set('#83c4ed')
   for (const [key, ms] of bins) {
     const mat =
-      key === 'wall'
-        ? wall
-        : key === 'deck'
-          ? deck
-          : key === 'roof'
-            ? roof
-            : key.startsWith('!')
-              ? new T.MeshBasicMaterial({ color: key.slice(1) })
-              : new T.MeshStandardMaterial({ color: key })
+      key === 'west'
+        ? west
+        : key === 'east'
+          ? east
+          : key === 'wall'
+            ? wall
+            : key === 'deck'
+              ? deck
+              : key === 'roof'
+                ? roof
+                : key.startsWith('!')
+                  ? new T.MeshBasicMaterial({ color: key.slice(1) })
+                  : new T.MeshStandardMaterial({ color: key })
     const batch = new T.InstancedMesh(cube, mat, ms.length)
     ms.forEach((m, i) => batch.setMatrixAt(i, m))
     scene.add(batch)
@@ -154,6 +199,68 @@ export function facility(scene: T.Scene) {
     g.add(label)
     return g
   })
+  const gates = map.doors.map(({ x, z, alongX }, i) => {
+    const g = new T.Group(),
+      slab = new T.Group()
+    scene.add(g)
+    g.add(slab)
+    g.position.set(x * tile, 0, z * tile)
+    if (alongX) g.rotation.y = Math.PI / 2
+    block(slab, 0, 1.53, 0, 3.58, 3.06, 3.53, '#304851')
+    for (const k of [-1, 1]) {
+      block(g, 0, 3.04, 1.78 * k, 3.58, 0.43, 0.12, '#202830')
+      block(g, 0, 3.03, 1.86 * k, 2.8, 0.063, 0.04, '#68ffcc', true)
+      block(slab, 0, 1.58, 1.78 * k, 0.044, 2.86, 0.038, '#17252b')
+      for (let n = -3; n <= 3; n++) {
+        const line = block(slab, n * 0.42, 0.51, k * 1.78, 0.22, 0.4, 0.038, '#e99c48')
+        line.rotation.z = 0.44
+      }
+      const canvas = document.createElement('canvas')
+      canvas.width = 512
+      canvas.height = 120
+      const c = canvas.getContext('2d')!
+      c.fillStyle = '#15262a'
+      c.fillRect(0, 0, 512, 120)
+      c.fillStyle = '#83f1cd'
+      c.textAlign = 'center'
+      c.font = 'bold 55px sans-serif'
+      c.fillText('捷径  /  隔离门 0' + (i + 1), 256, 80)
+      const tex = new T.CanvasTexture(canvas)
+      tex.colorSpace = T.SRGBColorSpace
+      const label = new T.Mesh(new T.PlaneGeometry(2.4, 0.56), new T.MeshBasicMaterial({ map: tex }))
+      label.position.set(0, 1.68, k * 1.82)
+      label.rotation.y = k === 1 ? 0 : Math.PI
+      slab.add(label)
+    }
+    return slab
+  })
+  const zones: [number, number, string, string][] = [
+    [3, 1, 'A1   仓储区  /  01 保险丝', '#ffc083'],
+    [12, 3, 'B2   供电中心', '#bfaae9'],
+    [20, 1, 'C3   冷却机房  /  02', '#82e4ec'],
+    [4, 13, 'A2   装卸站  /  03', '#ffc083'],
+    [21, 17, 'C4   紧急出口  →', '#7be9c8'],
+  ]
+  for (const [x, z, label, paint] of zones) {
+    const sheet = document.createElement('canvas')
+    sheet.width = 512
+    sheet.height = 96
+    const c = sheet.getContext('2d')!
+    c.fillStyle = '#162126'
+    c.fillRect(0, 0, 512, 96)
+    c.fillStyle = paint
+    c.fillRect(0, 0, 10, 96)
+    c.fillRect(502, 0, 10, 96)
+    c.textAlign = 'center'
+    c.font = 'bold 39px sans-serif'
+    c.fillText(label, 256, 62)
+    const tex = new T.CanvasTexture(sheet)
+    tex.colorSpace = T.SRGBColorSpace
+    const sign = new T.Sprite(new T.SpriteMaterial({ map: tex }))
+    sign.position.set((x + 0.5) * tile, 2.56, (z + 0.5) * tile)
+    sign.scale.set(2.9, 0.544, 1)
+    scene.add(sign)
+  }
   const sign = document.createElement('canvas')
   sign.width = 768
   sign.height = 412
@@ -184,11 +291,12 @@ export function facility(scene: T.Scene) {
   const tex = new T.CanvasTexture(sign)
   tex.colorSpace = T.SRGBColorSpace
   const panel = new T.Mesh(new T.PlaneGeometry(2.66, 1.43), new T.MeshBasicMaterial({ map: tex }))
-  panel.position.set(tile * 12.5, 1.87, tile * 15 + 0.016)
+  panel.scale.set(0.78, 0.51, 1)
+  panel.position.set(tile * 12.5, 2.78, tile * 15 + 0.016)
   scene.add(panel)
   for (const dx of [-1.51, 1.51]) {
     block(scene, tile * 12.5 + dx, 1.87, tile * 15 + 0.044, 0.11, 1.62, 0.08, '#232526')
     block(scene, tile * 12.5 + dx, 1.87, tile * 15 + 0.092, 0.057, 1.43, 0.04, '#ff6042', true)
   }
-  return stations
+  return [...stations, ...gates]
 }

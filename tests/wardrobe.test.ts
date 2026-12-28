@@ -17,7 +17,9 @@ test('免费角色、跨角色衣柜、套装互斥、积分交易和权限', as
   assert.equal(clothes.length, 36)
   for (const model of ['F38', 'M39']) {
     assert(initial.shop.some((s) => s.id === model && s.owned && s.price === 0 && !s.equipped))
-    for (const part of ['basic', '00', ...clothes.map((x) => x.value)]) {
+    for (const part of ['00', 'head', ...clothes.map((x) => x.value)])
+      await access('client/public/wardrobe/' + model + '/' + part + '.webp')
+    for (const part of ['07', '25', '26', '27', '29']) {
       for (const lod of ['', 'lite/'])
         await access('client/public/wardrobe/' + model + '/' + lod + part + '.glb')
     }

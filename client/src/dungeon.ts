@@ -9,7 +9,12 @@ import { button, esc } from './views.ts'
 import { icon } from './art.ts'
 import {
   tile,
-  floor,
+  layout,
+  nearbyDoor,
+  gate,
+  switchBox,
+  fuses,
+  type Layout,
   spawn,
   distance,
   type Pos,
@@ -52,6 +57,8 @@ export class Dungeon {
   closeUp = new T.PerspectiveCamera(73, 1, 0.045, 6)
   keys = new Set<string>()
   moving = false
+  map: Layout
+  stick = { x: 0, y: 0 }
   walkAt = 0
   steps = 0
   pipe = 0
@@ -65,6 +72,7 @@ export class Dungeon {
   observer = ''
   abort = new AbortController()
   constructor(app: HTMLElement, me: Account, s: Expedition, send: (a: Action) => void, audio?: AudioContext) {
+    this.map = layout(s.seed, s.opened)
     this.app = app
     this.me = me
     this.s = s
@@ -72,14 +80,15 @@ export class Dungeon {
     this.v = prefs(me)
     this.effects = new Effects(audio)
     app.innerHTML = `<section class="dungeon">
-  <canvas class="world" aria-label="地下设施，轻点地面移动，拖动转向"></canvas>
+  <canvas class="world" aria-label="地下设施，摇杆或 WASD 移动，拖动转向"></canvas>
   <div class="vignette"></div>
   <div class="task"><small>B4 • <em class="bearing"></em>　<time></time></small><b></b><span></span></div>
   <div class="topactions"><button id="adjust" aria-label="探索设置">${icon('Settings')}</button>${button('depart', '离开')}</div>
-  <aside id="options" hidden>${controls(this.v)}<p>点地面移动，拖动转向。电脑也可使用方向键或 WASD，空格发射，F 开关灯。</p><button id="resume">继续探索</button></aside>
+  <aside id="options" hidden>${controls(this.v)}<p>左摇杆移动，右侧滑动转向，靠近目标点「互动」。电脑使用 WASD 移动，拖动转向，E 互动，T 聊天，鼠标左键发射，右键开关灯。</p><button id="resume">继续探索</button></aside>
   <div class="team"></div><div class="cross"></div>
   <div class="hint" role="status"></div>
-  <div class="gear"><button id="torch">手电筒</button><button id="fire">震退枪</button></div>
+  <div id="stick" role="group" aria-label="移动摇杆"><i></i></div>
+  <div class="gear"><button id="use">互动 · E</button><button id="torch">手电筒</button><button id="fire">震退枪</button></div>
   <button id="observe" hidden>切换队友</button>
   </section>`
     const canvas = this.el<HTMLCanvasElement>('.world')
@@ -105,11 +114,11 @@ export class Dungeon {
     this.gun.scale.setScalar(0.78)
     this.gun.position.set(0.245, -0.213, -0.43)
     this.gun.rotation.set(0.08, 0.12, 0)
-    if (this.renderer) this.furniture = facility(this.scene)
+    if (this.renderer) this.furniture = facility(this.scene, this.map)
     this.options(this.v)
     this.update(s, me)
     this.input(canvas)
-    if (this.renderer) this.message('轻点地面移动，拖动画面转向。', 5400)
+    if (this.renderer) this.message('摇杆或 WASD 移动，拖动转向，靠近目标后互动。', 5400)
     this.raf = requestAnimationFrame(this.draw)
   }
   el<E extends HTMLElement = HTMLElement>(selector: string) {
@@ -138,6 +147,7 @@ export class Dungeon {
   }
   update(s: Expedition, me: Account) {
     this.me = me
+    if (s.opened !== this.s.opened) this.map = layout(s.seed, s.opened)
     this.s = s
     this.syncTime = s.now - Date.now()
     this.effects.set(me.settings.sound ? this.v.volume : 0, this.v.gentle)
@@ -162,10 +172,15 @@ export class Dungeon {
       .join('')
     this.el('#observe').hidden = !watch
     this.el('.gear').hidden = watch
+    this.el('#stick').hidden = watch
     if (!watch) this.observer = me.id
     else if (!s.people.some((p) => p.id === this.observer && p.hits < 3 && !p.safe)) this.cycle()
     this.updateMates()
-    this.furniture.forEach((g, i) => (g.visible = i < 3 ? !(s.fuses & (1 << i)) : i === 3 ? !s.power : true))
+    this.furniture.forEach(
+      (g, i) =>
+        (g.visible =
+          i < 3 ? !(s.fuses & (1 << i)) : i === 3 ? !s.power : i === 4 || !(s.opened & (1 << (i - 5)))),
+    )
     this.ambient.intensity = s.power ? 0.49 : 0.16
   }
   // 第一人称视角不加载自己的身体。中低画质使用游戏轻量模型。
@@ -237,11 +252,7 @@ export class Dungeon {
     this.data = data
     this.actors = this.s.people.map((_, i) => this.actors[i] || { ...spawn })
   }
-  walk(x: number, z: number) {
-    if (!floor(x, z) || !this.s.match || this.observer !== this.me.id) return
-    this.send({ type: 'walk', match: this.s.match, x, z, heading: this.yaw })
-  }
-  press(type: 'shoot' | 'torch') {
+  press(type: 'shoot' | 'torch' | 'interact') {
     if (!this.s.match || this.observer !== this.me.id) return
     this.effects.unlock()
     if (type === 'torch') this.effects.play('light')
@@ -251,21 +262,67 @@ export class Dungeon {
     const signal = this.abort.signal
     window.addEventListener('resize', this.resize, { signal })
     this.el('.dungeon').addEventListener('pointerdown', () => this.effects.unlock(), { signal })
+    const stick = this.el('#stick'),
+      knob = this.el('#stick i')
+    let stickId = -1
+    const reset = () => {
+      this.stick = { x: 0, y: 0 }
+      stickId = -1
+      knob.style.transform = ''
+      this.keys.clear()
+      if (this.moving) this.drive(0, 0)
+      this.moving = false
+    }
+    const slide = (e: PointerEvent) => {
+      if (e.pointerId !== stickId) return
+      const b = stick.getBoundingClientRect(),
+        dx = e.clientX - b.x - b.width / 2,
+        dy = e.clientY - b.y - b.height / 2
+      const scale = Math.max(Math.hypot(dx, dy), b.width * 0.32)
+      this.stick = { x: dx / scale, y: dy / scale }
+      knob.style.transform =
+        'translate(' + this.stick.x * b.width * 0.32 + 'px,' + this.stick.y * b.height * 0.32 + 'px)'
+    }
+    stick.onpointerdown = (e) => {
+      if (stickId >= 0) return
+      stickId = e.pointerId
+      stick.setPointerCapture(stickId)
+      slide(e)
+    }
+    stick.onpointermove = slide
+    stick.onlostpointercapture =
+      stick.onpointercancel =
+      stick.onpointerup =
+        (e) => {
+          if (stickId === e.pointerId) reset()
+        }
+    window.addEventListener('blur', reset, { signal })
+    document.addEventListener('visibilitychange', reset, { signal })
+    window.addEventListener('game-overlay', reset, { signal })
+    this.el('#use').onclick = () => this.press('interact')
     this.el('#torch').onclick = () => this.press('torch')
     this.el('#fire').onclick = () => this.press('shoot')
     this.el('#adjust').onclick = () => {
       const v = this.el('#options')
+      reset()
       v.hidden = !v.hidden
     }
     this.el('#resume').onclick = () => (this.el('#options').hidden = true)
     this.el('#observe').onclick = () => this.cycle()
-    let drag: { x: number; y: number; yaw: number; pitch: number } | null = null
+    canvas.oncontextmenu = (e) => e.preventDefault()
+    let drag: { id: number; x: number; y: number; yaw: number; pitch: number } | null = null
     canvas.onpointerdown = (e) => {
+      if (!this.el('#options').hidden) return
+      if (e.button === 2) {
+        this.press('torch')
+        return
+      }
+      if (drag || e.button !== 0) return
       canvas.setPointerCapture(e.pointerId)
-      drag = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch }
     }
     canvas.onpointermove = (e) => {
-      if (!drag) return
+      if (!drag || e.pointerId !== drag.id) return
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y
       if (Math.abs(dx) + Math.abs(dy) < 5) return
@@ -274,29 +331,22 @@ export class Dungeon {
     }
     canvas.onpointercancel = () => (drag = null)
     canvas.onpointerup = (e) => {
-      const tap = drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7
+      if (!drag || e.pointerId !== drag.id) return
+      const tap = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7
       drag = null
-      if (!tap) return
-      const ray = new T.Raycaster()
-      ray.setFromCamera(
-        new T.Vector2((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight),
-        this.cam,
-      )
-      const { origin, direction } = ray.ray
-      let length = Math.min(16, 1.55 / Math.max(0.01, -direction.y))
-      for (let d = 0.12; d <= length; d += 0.12) {
-        if (!floor((origin.x + d * direction.x) / tile, (origin.z + d * direction.z) / tile)) {
-          length = d - 0.58
-          break
-        }
-      }
-      if (length > 0.05)
-        this.walk((origin.x + direction.x * length) / tile, (origin.z + direction.z * length) / tile)
+      if (tap && e.pointerType === 'mouse') this.press('shoot')
     }
     window.addEventListener(
       'keydown',
       (e) => {
-        if (!this.el('#options').hidden || e.target instanceof HTMLInputElement || e.repeat) return
+        if (
+          document.querySelector('dialog[open],.social-panel') ||
+          !this.el('#options').hidden ||
+          (e.target instanceof Element && e.target.closest('input,textarea,select')) ||
+          e.repeat
+        )
+          return
+        if (e.code === 'KeyE') this.press('interact')
         if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
         this.keys.add(e.code)
         if (e.code === 'KeyF') this.press('torch')
@@ -308,26 +358,42 @@ export class Dungeon {
     window.addEventListener('blur', () => this.keys.clear(), { signal })
   }
 
+  drive(x: number, z: number) {
+    if (this.s.match && this.observer === this.me.id)
+      this.send({ type: 'move', match: this.s.match, x, z, heading: this.yaw })
+  }
   navigation(a: Pos, t: number) {
-    if (t < this.walkAt) return
+    const use = this.el('#use')
+    const target =
+      nearbyDoor(a, this.map) >= 0
+        ? '开启捷径'
+        : fuses.some((f, i) => !(this.s.fuses & (1 << i)) && distance(a, f) < 0.88)
+          ? '拾取保险丝'
+          : this.s.fuses === 7 && !this.s.power && distance(a, switchBox) < 0.88
+            ? '恢复供电'
+            : this.s.power && distance(a, gate) < 0.88
+              ? '撤离'
+              : '互动'
+    use.classList.toggle('near', target !== '互动')
+    use.textContent = target + (innerWidth > 760 ? ' · E' : '')
+    if (document.querySelector('dialog[open],.social-panel') || !this.el('#options').hidden) return
     const has = (s: string) => Number(this.keys.has(s))
-    const forward = has('KeyW') + has('ArrowUp') - has('KeyS') - has('ArrowDown')
-    const side = has('KeyD') + has('ArrowRight') - has('KeyA') - has('ArrowLeft')
-    const length = Math.hypot(forward, side)
-    if (!length) {
+    const forward = has('KeyW') + has('ArrowUp') - has('KeyS') - has('ArrowDown') - this.stick.y
+    const side = has('KeyD') + has('ArrowRight') - has('KeyA') - has('ArrowLeft') + this.stick.x
+    const len = Math.hypot(side, forward)
+    if (len < 0.09) {
       if (this.moving) {
-        this.walk(a.x, a.z)
+        this.drive(0, 0)
         this.moving = false
       }
       return
     }
-    this.walkAt = t + 180
+    if (t < this.walkAt) return
+    this.walkAt = t + 160
     this.moving = true
-    const s = (Math.sin(this.yaw) * 0.46) / length,
-      c = (Math.cos(this.yaw) * 0.46) / length
-    const x = a.x + forward * s + side * c,
-      z = a.z - forward * c + side * s
-    if (floor(x, z)) this.walk(x, z)
+    const s = Math.sin(this.yaw),
+      c = Math.cos(this.yaw)
+    this.drive(forward * s + side * c, -forward * c + side * s)
   }
   draw = (t: number) => {
     this.raf = requestAnimationFrame(this.draw)
@@ -360,7 +426,7 @@ export class Dungeon {
         m = this.mates.get(p.id)!
       m.visible = i !== index && !p.safe && p.hits < 3 && distance(this.actors[index], a) > 0.2
       m.position.set(a.x * tile, 0, a.z * tile)
-      if (m instanceof Figure && m.visible) m.walk(Math.sin(t * 0.009) * Math.min(0.31, delta * 3))
+      if (m instanceof Figure && m.visible) m.animate(t, Math.min(1, delta * 12))
       if (delta > 0.035) m.rotation.y = Math.atan2(dx, dz)
       if (i !== index) continue
       if (delta > 0.03) {
