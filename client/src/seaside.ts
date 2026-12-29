@@ -227,7 +227,7 @@ export class Seaside {
       q.project(this.camera)
       u.label.hidden = q.z > 1 || q.z < -1 || Math.abs(q.x) > 1.1 || Math.abs(q.y) > 1.1
       u.label.style.left = (q.x + 1) * 50 + '%'
-      u.label.style.top = (1 - q.y) * 50 + '%'
+      u.label.style.top = 'max(var(--tag-floor), ' + (1 - q.y) * 50 + '%)'
     }
     this.target.visible = t < this.tapUntil
     this.renderer.render(this.scene, this.camera)

@@ -194,7 +194,7 @@ export function coastline(scene: T.Scene) {
     const roof = [red, teal, '#437cc3', '#e9943f'][i % 4]
     box(0, 1.26, 0, 3.14, 2.52, 3.14, milk)
     for (const x of [-1, 1]) {
-      box(x * 0.85, 3.01, 0, 2.03, 0.18, 3.5, roof, 0, -x * 0.52)
+      box(x * 0.797, 3.01, 0, 1.85, 0.18, size - 0.025, roof, 0, -x * 0.52)
       box(x * 1.49, 1.29, 1.576, 0.13, 2.6, 0.12, roof)
       for (const z of [-1, 1]) {
         box(x * 1.566, 1.48, z * 0.71, 0.07, 0.99, 0.87, teal)
