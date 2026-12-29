@@ -22,7 +22,40 @@ export type Move =
 export type ChatLine = { id: string; author: string; name: string; at: number; body: string }
 export type ChatState = { channel: string; messages: ChatLine[] }
 export type Online = Pick<Person, 'id' | 'name' | 'look'>
+export type Moderation = {
+  type: 'moderate'
+  target: string
+  op: 'ban' | 'unban' | 'mute' | 'unmute' | 'rep' | 'balance' | 'warn' | 'verify' | 'reject'
+  amount?: number
+  reason: string
+  report?: string
+}
+export type AccessState = { admin?: boolean; bannedUntil?: string; mutedUntil?: string }
+export type Dashboard = {
+  players: (AccessState & {
+    id: string
+    name: string
+    balance: number
+    rep: number
+    warnings: number
+    online: boolean
+  })[]
+  reports: {
+    id: string
+    target: string
+    author: string
+    at: string
+    reason: string
+    excerpt: string | null
+    channel: string
+    match: string | null
+    status: 'pending' | 'verified' | 'rejected'
+    action: string | null
+  }[]
+}
 export type Action =
+  | { type: 'dashboard' }
+  | Moderation
   | { type: 'roster' | 'messages' }
   | { type: 'say'; channel: string; body: string }
   | { type: 'flag'; target: string; message?: string; reason: string; channel: string }
@@ -92,38 +125,39 @@ export type Table = Summary & {
   result: string
   aiSource: string
 }
-export type Account = Person & {
-  gender: string
-  display: string | null
-  settings: Settings
-  balance: number
-  score: number
-  rep: number
-  streak: number
-  warnings: number
-  shop: {
-    id: string
-    name: string
-    kind: 'skin' | 'model' | Garment
-    price: number
-    value: string
-    owned: boolean
-    equipped: boolean
-  }[]
-  badges: { id: string; name: string; earned: boolean }[]
-  ranks: { name: string; score: number; rank: number }[]
-  friends: (Person & { relation: 'friend' | 'sent' | 'received' })[]
-  history: {
-    id: string
-    game: Game | 'horror' | 'hide'
-    result: string
-    points: number
+export type Account = Person &
+  AccessState & {
+    gender: string
+    display: string | null
+    settings: Settings
+    balance: number
+    score: number
     rep: number
-    at: string
-    rivals: { id: string; name: string; reported: boolean }[]
-  }[]
-  logs: { reason: string; delta: number; after: number }[]
-}
+    streak: number
+    warnings: number
+    shop: {
+      id: string
+      name: string
+      kind: 'skin' | 'model' | Garment
+      price: number
+      value: string
+      owned: boolean
+      equipped: boolean
+    }[]
+    badges: { id: string; name: string; earned: boolean }[]
+    ranks: { name: string; score: number; rank: number }[]
+    friends: (Person & { relation: 'friend' | 'sent' | 'received' })[]
+    history: {
+      id: string
+      game: Game | 'horror' | 'hide'
+      result: string
+      points: number
+      rep: number
+      at: string
+      rivals: { id: string; name: string; reported: boolean }[]
+    }[]
+    logs: { reason: string; delta: number; after: number }[]
+  }
 export type Lobby = {
   bays?: import('./bay.ts').BayInfo[]
   underground?: { count: number; playing: boolean }

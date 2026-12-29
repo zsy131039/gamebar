@@ -1,0 +1,128 @@
+.mod-heading,
+.mod-tabs,
+.mod-row,
+.mod-time,
+.mod-row > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mod-heading {
+  color: white;
+  text-shadow: 0 1px 4px #124579;
+  margin: 16px 0;
+}
+.mod-heading h2,
+.mod-row p {
+  margin: 4px 0;
+}
+.mod-tabs {
+  justify-content: start;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.mod-tabs input {
+  margin-left: auto;
+  width: min(100%, 270px);
+}
+.mod-row {
+  border-top: 1px solid #71a1be70;
+  box-shadow: inset 0 1px #ffffffab;
+  margin-top: 10px;
+  padding: 14px 0 4px;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.mod-row > section {
+  flex: 1;
+  min-width: min(175px, 100%);
+}
+.mod-row strong {
+  display: block;
+  color: #862f2f;
+}
+.mod-row blockquote {
+  background: #ffffff80;
+  padding: 9px 16px;
+  border-left: 3px solid #3d99cb;
+  margin: 10px 0;
+}
+.mod-row[hidden] {
+  display: none;
+}
+#moderate label {
+  display: grid;
+  gap: 5px;
+  margin: 16px 0;
+}
+#moderate textarea {
+  width: 100%;
+  font: inherit;
+  padding: 10px;
+  border: 1px solid #6492b5;
+  border-radius: 5px;
+  resize: vertical;
+}
+.mod-time > * {
+  min-width: 0;
+  flex: 1;
+}
+#app .suspended {
+  max-width: 530px;
+  margin: 20vh auto;
+  text-align: center;
+  padding: 36px 20px;
+}
+.suspended p {
+  line-height: 1.9;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.suspended p span {
+  display: inline-block;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#app .mod-heading button {
+  color: white;
+  text-shadow: 0 1px 3px #124579;
+  background: #09497b88;
+  border: 1px solid #c1ebff;
+}
+@media (max-width: 1080px) {
+  #app .wrap nav:has([data-value='Admin']) button {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+@media (max-width: 740px) {
+  #app .wrap nav:has([data-value='Admin']) {
+    gap: 1px;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    width: 100%;
+  }
+  #app .wrap nav:has([data-value='Admin']) button {
+    padding: 5px 0;
+    min-width: 0;
+    font-size: 12px;
+  }
+}
+@media (max-width: 560px) {
+  .mod-tabs input {
+    width: 100%;
+  }
+  .mod-row p {
+    font-size: 13px;
+  }
+  .mod-panel {
+    padding: 14px;
+  }
+  .mod-row > div button {
+    padding: 8px;
+  }
+  .mod-row small {
+    font-size: 12px;
+  }
+}

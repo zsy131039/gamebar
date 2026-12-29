@@ -1,5 +1,7 @@
 import './style.css'
 import './aero.css'
+import { adminView, adminDialog, modFields, submitModeration, chinaTime } from './admin.ts'
+import type { Dashboard } from '../../shared/src/protocol.ts'
 import { SocialPanel } from './social.ts'
 import { Shop } from './shop.ts'
 import { drawPortraits } from './portraits.ts'
@@ -75,6 +77,32 @@ let retry = 0,
   online = false,
   timer = 0,
   skew = 0
+let dashboard: Dashboard | null = null,
+  reportTab = false,
+  bannedUntil: string | undefined
+function suspend(until: string) {
+  bannedUntil = until
+  generation++
+  sessionStorage.removeItem(slot)
+  const old = room
+  room = undefined
+  online = false
+  me = null
+  lobby = null
+  table = null
+  bay = null
+  expedition = null
+  practice = null
+  dashboard = null
+  dialog.close()
+  toast.hidden = true
+  state()
+  draw()
+  if (old) {
+    old.reconnection.enabled = false
+    void old.leave()
+  }
+}
 const slot = 'gamebar-seat'
 function notice(text: string) {
   toast.textContent = text
@@ -191,6 +219,15 @@ function draw() {
     world = undefined
     frame = []
   }
+  if (session && bannedUntil) {
+    app.innerHTML =
+      '<main class="wrap"><section class="paper list suspended"><h2>账号已封禁</h2><p>你的账号已被封禁，<span>' +
+      chinaTime(bannedUntil) +
+      '解封</span></p><small>北京时间</small><br><br>' +
+      button('logout', '退出登录', 'primary') +
+      '</section></main>'
+    return
+  }
   if (!session) {
     route(false)
     app.innerHTML = login(signup)
@@ -222,17 +259,19 @@ function draw() {
 
   const v = document.getElementById('view')!
   v.innerHTML =
-    table && page === 'House'
-      ? tableView(table, me, from, chosen)
-      : page === 'House'
-        ? mode === 'tables'
-          ? button('page', icon('ArrowLeft') + ' 主菜单', 'quiet', 'House') + hall(lobby)
-          : mode === 'horror'
-            ? briefing(me, lobby, expedition)
-            : mode === 'hide'
-              ? bays(me, lobby, bay)
-              : menu(lobby)
-        : panel(page, me, lobby, results, verified)
+    page === 'Admin' && me.admin
+      ? adminView(dashboard, reportTab)
+      : table && page === 'House'
+        ? tableView(table, me, from, chosen)
+        : page === 'House'
+          ? mode === 'tables'
+            ? button('page', icon('ArrowLeft') + ' 主菜单', 'quiet', 'House') + hall(lobby)
+            : mode === 'horror'
+              ? briefing(me, lobby, expedition)
+              : mode === 'hide'
+                ? bays(me, lobby, bay)
+                : menu(lobby)
+          : panel(page, me, lobby, results, verified)
   if (page === 'Store') {
     shop ??= new Shop(me)
     shop.mount(v, me)
@@ -282,7 +321,7 @@ function remember(r: Room) {
   )
 }
 function reconnect(epoch: number) {
-  if (epoch !== generation || !session) return
+  if (epoch !== generation || !session || bannedUntil) return
   online = false
   const ms = Math.min(12000, 650 * 2 ** retry++)
   state('连接中断，' + Math.ceil(ms / 1000) + ' 秒后重试…')
@@ -291,7 +330,7 @@ function reconnect(epoch: number) {
   }, ms)
 }
 async function connect() {
-  if (!session || !configured) return
+  if (!session || !configured || bannedUntil) return
   const epoch = ++generation
   state('服务器唤醒中… 首次连接可能需要约一分钟')
   const client = new Client(endpoint)
@@ -324,6 +363,14 @@ async function connect() {
       maxDelay: 8000,
       maxRetries: 16,
       backoff: (attempt: number, d: number) => d * 2 ** attempt,
+    })
+    r.onMessage('banned', (until: string) => {
+      if (epoch === generation) suspend(until)
+    })
+    r.onMessage('dashboard', (v: Dashboard) => {
+      if (epoch !== generation || !me?.admin) return
+      dashboard = v
+      if (page === 'Admin') scheduleDraw()
     })
     r.onMessage('account', (v: Account) => {
       if (epoch !== generation) return
@@ -430,7 +477,9 @@ async function connect() {
       }
     })
     r.onReconnect(() => {
+      if (epoch !== generation) return
       online = true
+      if (page === 'Admin' && me?.admin) act({ type: 'dashboard' })
       social.reconnected()
       state()
       remember(r!)
@@ -461,6 +510,9 @@ async function connect() {
   }
 }
 async function logout() {
+  bannedUntil = undefined
+  reportTab = false
+  dashboard = null
   generation++
   sessionStorage.removeItem(slot)
   const signOut = !!session
@@ -494,6 +546,21 @@ function note(text: string) {
   if (n) n.textContent = text
   else notice(text)
 }
+document.addEventListener('input', (e) => {
+  const input = e.target
+  if (!(input instanceof HTMLInputElement) || input.id !== 'mod-search') return
+  let count = 0
+  document.querySelectorAll<HTMLElement>('.mod-row[data-user]').forEach((row) => {
+    row.hidden = !row.dataset.user?.includes(input.value.trim().toLowerCase())
+    if (!row.hidden) count++
+  })
+  document.getElementById('mod-empty')!.hidden = count !== 0
+})
+document.addEventListener('change', (e) => {
+  const el = e.target
+  if (el instanceof HTMLSelectElement && el.form?.id === 'moderate' && dashboard)
+    modFields(dashboard, el.form)
+})
 document.addEventListener('submit', async (e) => {
   e.preventDefault()
   const form = e.target as HTMLFormElement
@@ -502,7 +569,14 @@ document.addEventListener('submit', async (e) => {
   const submit = form.querySelector<HTMLButtonElement>('button:not([type=button])')!
   submit.disabled = true
   try {
-    if (form.id === 'auth') {
+    if (bannedUntil) return
+    if (form.id === 'moderate' && me?.admin && dashboard) {
+      const action = submitModeration(form)
+      if (action) {
+        act(action)
+        dialog.close()
+      }
+    } else if (form.id === 'auth') {
       if (session && !online) return connect()
       if (!client) return note('账号服务尚未连接。')
       if (authPending) return
@@ -513,6 +587,7 @@ document.addEventListener('submit', async (e) => {
       try {
         const login = await loginWithInvite(client, input, val('invite'), register)
         session = login.session
+        bannedUntil = login.bannedUntil
         verified = login.verified
         signup = false
       } catch (err) {
@@ -584,6 +659,34 @@ document.addEventListener('click', async (e) => {
     v = el.dataset.value || '',
     n = Number(v),
     [x, y, z] = v.split(',')
+  if (bannedUntil && a !== 'logout') return
+  if (me?.admin && page === 'Admin') {
+    if (a === 'adminReload') {
+      act({ type: 'dashboard' })
+      return
+    }
+    if (a === 'adminTab') {
+      reportTab = v === 'reports'
+      draw()
+      act({ type: 'dashboard' })
+      return
+    }
+    if ((a === 'case' || a === 'manage') && dashboard) {
+      const report = a === 'case' ? dashboard.reports.find((q) => q.id === y) : undefined
+      const target = report?.target || v
+      if (!dashboard.players.some((p) => p.id === target)) return
+      modal(
+        adminDialog(
+          dashboard,
+          target,
+          report?.id,
+          report ? (x === 'verify' ? 'verify' : 'reject') : undefined,
+        ),
+      )
+      modFields(dashboard, document.querySelector<HTMLFormElement>('#moderate')!)
+      return
+    }
+  }
   const active = table?.match && table.people.some((p) => p.id === me?.id && !p.watch)
   if (a === 'practice') {
     dialog.close()
@@ -718,6 +821,10 @@ document.addEventListener('click', async (e) => {
       break
     case 'page':
       if (v === 'House' && !table) mode = bay ? 'hide' : expedition ? 'horror' : 'menu'
+      if (v === 'Admin') {
+        if (!me?.admin) return
+        act({ type: 'dashboard' })
+      }
       page = v as Page
       draw()
       if (page === 'Trophy' || page === 'History' || page === 'Users') act({ type: 'refresh' })
@@ -806,6 +913,7 @@ if (client && auth) {
       const access = await enter(client, null)
       if (access.allowed) {
         session = data.session
+        bannedUntil = access.bannedUntil
         verified = access.verified
       } else initialMessage = initialMessage || '请使用邮箱、密码和邀请码登录。'
     }

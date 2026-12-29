@@ -103,9 +103,18 @@ export class Hall {
     this.store = store
     this.max = max
   }
+  private accessRevision = 0
   async connect(link: Link, id: string) {
     requireRule(this.members.size < this.max || this.members.has(id), '大厅已满，请稍后再试，已有座位可重连')
-    const account = await this.store.account(id)
+    let revision: number, account: Account
+    do {
+      revision = this.accessRevision
+      account = await this.store.account(id)
+    } while (revision !== this.accessRevision)
+    if (account.bannedUntil) {
+      link.send('banned', account.bannedUntil)
+      return
+    }
     requireRule(!this.members.has(id), '账号已在线或正在保座，请回原标签页重连，或等待 90 秒')
     requireRule(this.members.size < this.max, '大厅已满，请稍后再试，已有座位可重连')
     this.members.set(id, { link, session: link.sessionId, account, id, watch: false, busy: false })
@@ -177,6 +186,17 @@ export class Hall {
       m.link?.send('notice', '信誉记录已更新，可在记录中查看')
     }
   }
+  private block(m: Member, until: string) {
+    if (this.members.get(m.id) !== m) return
+    m.link?.send('banned', until)
+    m.account.bannedUntil = until
+    m.link = null
+    m.bay?.leave(m)
+    this.underground.leave(m)
+    this.leave(m)
+    this.members.delete(m.id)
+    this.lobby()
+  }
   private reads = new WeakMap<Member, number>()
   private background = new WeakSet<Member>()
   async refresh(m: Member) {
@@ -185,6 +205,10 @@ export class Hall {
     try {
       const next = await this.store.account(m.id)
       if (this.reads.get(m) !== version || this.members.get(m.id) !== m) return
+      if (next.bannedUntil) {
+        this.block(m, next.bannedUntil)
+        return
+      }
       m.account = next
       m.link?.send('account', m.account)
     } catch {
@@ -194,6 +218,19 @@ export class Hall {
   async action(link: Link, a: Action) {
     const m = this.session(link)
     if (!m || m.link !== link) return
+    if (m.account.bannedUntil) return
+    if (a?.type === 'say' && m.account.mutedUntil && Date.parse(m.account.mutedUntil) > Date.now()) {
+      link.send(
+        'notice',
+        '你已被禁言，' +
+          new Date(m.account.mutedUntil).toLocaleString('zh-CN', {
+            timeZone: 'Asia/Shanghai',
+            hour12: false,
+          }) +
+          ' 解除（北京时间）',
+      )
+      return
+    }
     if (a && (a.type === 'bayMove' || a.type === 'bayWalk')) return m.bay?.control(m, a)
     if (
       a &&
@@ -232,6 +269,27 @@ export class Hall {
     m.busy = true
     try {
       requireRule(a && typeof a === 'object', '无效操作')
+      if (a.type === 'dashboard' || a.type === 'moderate') {
+        requireRule(m.account.admin, '没有管理权限')
+        if (a.type === 'moderate') {
+          const result = await this.store.moderate(m.id, a)
+          this.accessRevision++
+          link.send('notice', result.message)
+          const target = this.members.get(a.target)
+          if (target && a.op === 'ban' && result.deadline) {
+            this.block(target, result.deadline)
+          } else if (target) {
+            if (a.op === 'mute' || a.op === 'unmute') target.account.mutedUntil = result.deadline ?? undefined
+            await this.refresh(target)
+            if (!['verify', 'reject'].includes(a.op))
+              target.link?.send('notice', result.message + ' · ' + a.reason)
+          }
+        }
+        const data = await this.store.dashboard(m.id)
+        for (const p of data.players) p.online = !!this.members.get(p.id)?.link
+        link.send('dashboard', data)
+        return
+      }
       const d = m.desk
       const u = this.underground
       if (a.type === 'begin') return await u.begin(m)

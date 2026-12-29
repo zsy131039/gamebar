@@ -1,4 +1,4 @@
-import type { Account, Action, Game, Person } from '../../shared/src/protocol.ts'
+import type { Account, Action, Game, Person, Dashboard, Moderation } from '../../shared/src/protocol.ts'
 import { requireRule } from './games/board.ts'
 export type Settlement = {
   id: string
@@ -23,9 +23,37 @@ export class Store {
     this.sql = sql
   }
   async account(id: string): Promise<Account> {
-    const row = (await this.sql('select gamebar_private.account($1) data', [id])).rows[0]
+    const row = (
+      await this.sql('select gamebar_private.account($1) || gamebar_private.access_state($1) data', [id])
+    ).rows[0]
     requireRule(row?.data, '账号尚未初始化，请检查建表脚本')
     return row.data
+  }
+  async dashboard(id: string): Promise<Dashboard> {
+    return (await this.sql('select gamebar_private.dashboard($1) data', [id])).rows[0].data
+  }
+  async moderate(id: string, a: Moderation): Promise<{ message: string; deadline: string | null }> {
+    requireRule(
+      typeof a.reason === 'string' && a.reason.trim().length >= 2 && a.reason.length <= 160,
+      '请填写 2–160 字处理原因',
+    )
+    requireRule(
+      typeof a.target === 'string' &&
+        typeof a.op === 'string' &&
+        (!a.report || typeof a.report === 'string') &&
+        (a.amount === undefined || Number.isSafeInteger(a.amount)),
+      '管理参数有误',
+    )
+    return (
+      await this.sql('select gamebar_private.moderate($1,$2,$3,$4,$5,$6) result', [
+        id,
+        a.target,
+        a.op,
+        a.amount ?? null,
+        a.reason.trim(),
+        a.report ?? null,
+      ])
+    ).rows[0].result
   }
   async reputation(id: string): Promise<number> {
     const r = (await this.sql('select reputation from public.player_reputation where user_id=$1', [id]))

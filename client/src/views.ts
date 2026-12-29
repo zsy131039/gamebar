@@ -26,6 +26,7 @@ export const nav = {
   Trophy: '排行榜',
   History: '记录',
   Settings: '设置',
+  Admin: '管理',
 } as const
 export type Page = keyof typeof nav
 export const rules = {
@@ -43,8 +44,8 @@ export function login(signup: boolean) {
  <main class="welcome wrap"><section class="poster"><h1>好久不见，<br>来玩一局吧<span>！</span></h1>
  <p>桌游大厅　·　海湾藏猫猫　·　地下封锁</p>${controller}</section>
  <form id="auth" class="paper">
- <h2>${signup ? '加入同桌岛' : '欢迎回来'}</h2><p>${signup ? '注册后即可游玩，可在设置中验证邮箱。' : '请用邮箱、密码和邀请码登录。'}</p>
- <label>邮箱<div class="field">${icon('Mail')}<input name="email" type="email" placeholder="请输入邮箱地址" autocomplete="email" required></div></label>
+ <h2>${signup ? '加入同桌岛' : '欢迎回来'}</h2><p>${signup ? '注册后即可游玩，可在设置中验证邮箱。' : '请用账号、密码和邀请码登录。'}</p>
+ <label>${signup ? '邮箱' : '邮箱或账号'}<div class="field">${icon('Mail')}<input name="email" type="${signup ? 'email' : 'text'}" placeholder="${signup ? '请输入邮箱地址' : '请输入邮箱地址或账号'}" autocapitalize="none" autocomplete="${signup ? 'email' : 'username'}" required></div></label>
  <label>密码<div class="field">${icon('LockKeyhole')}<input name="password" type="password" placeholder="${signup ? '设置账号密码' : '请输入密码'}" autocomplete="${signup ? 'new-password' : 'current-password'}" required>${button('show', icon('Eye'), 'quiet')}</div></label>
  <label>邀请码<div class="field">${icon('Gamepad2')}<input name="invite" type="text" placeholder="XXX-XXX-XXX" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="11" pattern="[A-Za-z0-9]{3}-[A-Za-z0-9]{3}-[A-Za-z0-9]{3}" title="请输入三组字母或数字，中间用短横线连接" required></div></label>
  <button class="primary big">${signup ? '注册账号' : '登录游戏'} ${icon('ArrowRight')}</button>
@@ -52,7 +53,12 @@ export function login(signup: boolean) {
  <small id="authNote" role="alert"></small></form></main>`
 }
 export function shell(me: Account, page: Page, lobby: Lobby | null) {
-  return `<header><div class="wrap">${brand}<nav>${(Object.keys(nav) as Page[]).map((n) => button('page', icon(n) + nav[n], page === n ? 'active' : '', n)).join('')}</nav>
+  return `<header><div class="wrap">${brand}<nav>${(Object.keys(nav) as Page[])
+    .filter((n) => n !== 'Admin' || me.admin)
+    .map((n) =>
+      button('page', icon(n === 'Admin' ? 'ShieldCheck' : n) + nav[n], page === n ? 'active' : '', n),
+    )
+    .join('')}</nav>
  <div class="me">${button('page', avatar(me.look) + '<b>' + esc(me.name) + '</b>', 'quiet', 'Settings')}${button('logout', icon('LogOut'), 'quiet')}</div></div></header>
  <main class="wrap home"><section class="strip"><div>${avatar(me.look)}<strong>${esc(me.name)}</strong> ${me.badge ? '<em>' + esc(me.badge) + '</em>' : ''}</div>
  <div><span>${icon('Coins')} 积分 <b>${me.balance}</b></span><span>${icon('ShieldCheck')} 信誉 <b>${me.rep}</b></span></div></section>

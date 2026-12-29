@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { islandRig } from './island-rig.ts'
+import { miniature } from './miniature.ts'
 import { Fabric } from './fabric.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -23,6 +24,10 @@ function release(root: T.Object3D) {
 
 // 按服装编号生成曲面版型，头饰和耳机保留原有 GLB 并绑定至新头部。
 export class Figure extends T.Group {
+  private inks = new Set<T.MeshBasicMaterial>()
+  shade(intensity: number) {
+    for (const ink of this.inks) ink.color.setRGB(intensity * 0.82, intensity * 0.92, intensity)
+  }
   private revision = 0
   private rig?: ReturnType<typeof islandRig>
   private cloth = new Fabric()
@@ -34,7 +39,12 @@ export class Figure extends T.Group {
   async dress(look: Look, lite: boolean) {
     if (!human(look.model)) throw Error('未知的人物')
     const seq = ++this.revision
-    const rig = islandRig(look, lite, this.cloth)
+    const model = await miniature(look, lite).catch(() => undefined)
+    const rig = islandRig(look, lite, this.cloth, model)
+    if (seq !== this.revision) {
+      release(rig.root)
+      return false
+    }
     const ids = [look.wear?.hat, look.wear?.audio].filter(
       (id): id is string => !!id && ['07', '25', '26', '27', '29'].includes(id),
     )
@@ -43,8 +53,8 @@ export class Figure extends T.Group {
         const item = (
           await loader.loadAsync(wardrobeURL + look.model + (lite ? '/lite/' : '/') + id + '.glb')
         ).scene
-        item.scale.set(id === '29' ? 2.18 : 2.74, id === '29' ? 1.84 : 2.18, 2.39)
-        item.position.set(0, -1.653 * item.scale.y - 0.01, 0.037)
+        item.scale.set(id === '29' ? 2.54 : 2.74, id === '29' ? 1.84 : 2.18, id === '29' ? 2.71 : 2.39)
+        item.position.set(0, -1.653 * item.scale.y + (id === '29' ? 0.033 : -0.01), 0.037)
         rig.face.group.add(item)
       }),
     )
@@ -57,6 +67,12 @@ export class Figure extends T.Group {
     this.clear()
     this.rig = rig
     this.add(rig.root)
+    this.inks.clear()
+    if (model)
+      this.traverse((o) => {
+        if (o instanceof T.Mesh && o.material instanceof T.MeshBasicMaterial && o.material.vertexColors)
+          this.inks.add(o.material)
+      })
     return true
   }
   animate(t: number, moving = 0) {
@@ -67,7 +83,7 @@ export class Figure extends T.Group {
     this.pace += (moving - this.pace) * (1 - Math.exp(-dt * 13))
     this.stride += dt * (8 + this.pace * 2)
     const swing = Math.sin(this.stride) * this.pace
-    const { body, face, joints } = this.rig
+    const { body, face, pose } = this.rig
     if (!this.blinkAt) this.blinkAt = t + 1350 + this.seed * 410
     const blink = t - this.blinkAt
     if (blink > 210) this.blinkAt = t + 2100 + Math.random() * 3800
@@ -79,20 +95,11 @@ export class Figure extends T.Group {
     )
     body.position.y = Math.sin(time * 2.4) * 0.007 + 0.024 * Math.abs(swing)
     body.rotation.y = 0.05 * swing
-    for (const { side, arm, leg, hand, shin } of joints) {
-      arm.rotation.set(
-        -side * swing * 0.34,
-        0,
-        side * (0.303 - this.pace * 0.15 + 0.019 * Math.sin(time * 2.4)),
-      )
-      leg.rotation.x = side * swing * 0.38
-      hand.rotation.x = -0.093 - 0.11 * this.pace
-      shin.rotation.x = Math.max(0, -side * swing) * 0.43
-    }
-    for (const step of this.rig.deform) step()
+    pose(time, swing, this.pace)
     this.cloth.step(dt, this.rotation.y, this.pace, time)
   }
   dispose() {
+    this.inks.clear()
     this.revision++
     release(this)
     this.clear()

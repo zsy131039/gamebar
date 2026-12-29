@@ -5,11 +5,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Fabric, drape, jewel } from './fabric.ts'
 import { profile, type Ring } from './profile-mesh.ts'
 import { anime } from './anime.ts'
+import type { Miniature } from './miniature.ts'
 import type { Look } from '../../shared/src/protocol.ts'
 
 const gold = '#f6bc62',
   ivory = '#fff7df',
-  skin = '#ffdfd4',
+  skin = '#fff0ea',
   dark = '#282740'
 const tops: Record<string, string> = {
   '08': '#ff9842',
@@ -140,7 +141,8 @@ function mantle(rig: T.Group, cloth: Fabric, id: number, lite: boolean, back: bo
   rig.add(drape(geo, cloth, back ? 1 : 0.51))
 }
 
-export function islandRig(look: Look, lite: boolean, cloth: Fabric) {
+export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Miniature) {
+  const fitted = model?.tailoring
   const w = look.wear || {},
     girl = look.model === 'F38',
     suit = Number(w.suit || 0),
@@ -156,27 +158,29 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric) {
   const wide = ['30', '31', '32', '37'].includes(top)
   const root = new T.Group(),
     body = new T.Group(),
-    face = anime(look, lite)
+    face = model?.face || anime(look, lite)
   root.add(body)
   body.add(face.group)
+  if (fitted) body.add(fitted.base)
   const chest = new Parts(lite),
     waist = girl ? 0.104 : 0.12
-  chest.form(
-    [
-      [0.822, 0.128, 0.085],
-      [0.919, waist, 0.076],
-      [1.035, 0.121, 0.085],
-      [1.117, 0.135, 0.085],
-      [1.17, 0.127, 0.066],
-      [1.19, 0.096, 0.058],
-      [1.206, 0.049, 0.049],
-      [1.3, 0.043, 0.044],
-    ],
-    skin,
-  )
+  if (!fitted?.upper)
+    chest.form(
+      [
+        [0.822, 0.128, 0.085],
+        [0.919, waist, 0.076],
+        [1.035, 0.121, 0.085],
+        [1.117, 0.135, 0.085],
+        [1.17, 0.127, 0.066],
+        [1.19, 0.096, 0.058],
+        [1.206, 0.049, 0.049],
+        [1.3, 0.043, 0.044],
+      ],
+      skin,
+    )
   const extra = (wide ? 0.023 : 0) + (padded ? 0.021 : 0)
   const hem = basic && girl ? 1.0 : 0.822
-  if (basic) {
+  if (basic && !fitted?.upper) {
     // 领口中央下凹，背面高于前面，两侧随肩峰收拢。
     chest.form(
       [
@@ -230,13 +234,14 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric) {
         ],
         '#f2eef0',
       )
-  } else {
+  } else if (!basic) {
     const r = 0.158 + extra
+    const seam = fitted?.lower ? 0.029 : 0
     chest.form(
       [
-        [0.804, 0.137 + extra, 0.118],
-        [0.824, r, 0.124 + extra],
-        [0.88, r - 0.01, 0.119 + extra],
+        [0.804, 0.147 + extra + seam, 0.118 + seam],
+        [0.824, r + seam, 0.124 + extra + seam],
+        [0.88, r - 0.01 + seam * 0.62, 0.119 + extra + seam * 0.73],
         [0.944, r - 0.025, 0.107 + extra],
         [1.07, r, 0.12 + extra],
         [1.142, r, 0.105 + extra],
@@ -377,7 +382,7 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric) {
     }
   }
   if (w.scarf || suit) body.add(jewel(w.scarf || w.suit!, lite))
-  chest.finish(body, cloth, padded ? 0.03 : 0.021)
+  if (chest.pieces.length) chest.finish(body, cloth, padded ? 0.03 : 0.021)
   const deform: (() => void)[] = []
   const shorts = !pants || pants === '12' || pants === '34'
   if (!shorts) {
@@ -406,7 +411,7 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric) {
     )
     hips.finish(root)
   }
-  const joints = []
+  const joints: { side: number; arm: T.Group; leg: T.Group; hand: T.Group; shin: T.Group }[] = []
   for (const side of [-1, 1]) {
     const arm = new T.Group(),
       leg = new T.Group(),
@@ -426,140 +431,144 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric) {
       lower = new Parts(lite)
     const size = (girl ? 0.046 : 0.052) + (basic ? 0 : 0.022 + extra * 0.6)
 
-    if (short) {
-      const r = girl ? 0.046 : 0.052
-      deform.push(
-        flexible(
-          arm,
-          hand,
-          [
-            [-0.42, 0.027],
-            [-0.398, 0.03],
-            [-0.343, 0.034],
-            [-0.304, r * 0.89],
-            [-0.27, r * 0.98],
-            [-0.242, r * 0.95],
-            [-0.215, r * 0.84],
-            [-0.198, r * 0.81],
-            [-0.18, r * 0.83],
-            [-0.155, r * 0.89],
-            [-0.096, r * 0.94],
-            [-0.044, r * 1.02],
-            [-0.014, r * 1.07],
-            [0.008, r * 1.08],
-            [0.028, r * 0.99],
-            [0.042, r * 0.81],
-            [0.054, r * 0.55],
-            [0.06, 0.003],
-          ],
-          lite,
-        ),
-      )
-    }
-    if (!basic && short) {
-      upper.form(
-        [
-          [-0.113, size * 1.04],
-          [-0.074, size],
-          [-0.033, size * 1.07],
-          [0.006, size * 1.09],
-          [0.034, size * 0.93],
-          [0.053, size * 0.56],
-          [0.06, 0.002],
-        ],
-        color,
-      )
-      if (short)
+    if (!fitted?.upper) {
+      if (short) {
+        const r = girl ? 0.046 : 0.052
+        deform.push(
+          flexible(
+            arm,
+            hand,
+            [
+              [-0.42, 0.027],
+              [-0.398, 0.03],
+              [-0.343, 0.034],
+              [-0.304, r * 0.89],
+              [-0.27, r * 0.98],
+              [-0.242, r * 0.95],
+              [-0.215, r * 0.84],
+              [-0.198, r * 0.81],
+              [-0.18, r * 0.83],
+              [-0.155, r * 0.89],
+              [-0.096, r * 0.94],
+              [-0.044, r * 1.02],
+              [-0.014, r * 1.07],
+              [0.008, r * 1.08],
+              [0.028, r * 0.99],
+              [0.042, r * 0.81],
+              [0.054, r * 0.55],
+              [0.06, 0.003],
+            ],
+            lite,
+          ),
+        )
+      }
+      if (!basic && short) {
         upper.form(
           [
-            [-0.116, size * 1.04],
-            [-0.099, size * 1.07],
-            [-0.096, size * 1.02],
+            [-0.113, size * 1.04],
+            [-0.074, size],
+            [-0.033, size * 1.07],
+            [0.006, size * 1.09],
+            [0.034, size * 0.93],
+            [0.053, size * 0.56],
+            [0.06, 0.002],
           ],
-          ivory,
-        )
-    }
-    const wrist = size * 0.69,
-      elbow = size * 0.85
-    if (!short) {
-      deform.push(
-        flexible(
-          arm,
-          hand,
-          [
-            [-0.399, wrist],
-            [-0.375, wrist * 1.08],
-            [-0.33, elbow * 1.08],
-            [-0.282, elbow * 1.16],
-            [-0.239, elbow * 1.08],
-            [-0.216, elbow * 0.99],
-            [-0.202, elbow * 1.04],
-            [-0.193, elbow],
-            [-0.178, elbow * 1.03],
-            [-0.156, size * 0.91],
-            [-0.089, size],
-            [-0.032, size * 1.07],
-            [0.008, size * 1.09],
-            [0.032, size * 0.969],
-            [0.05, size * 0.752],
-            [0.059, size * 0.49],
-            [0.063, 0.001],
-          ],
-          lite,
           color,
-        ),
-      )
-      lower.form(
-        [
-          [-0.219, wrist],
-          [-0.207, wrist * 1.11],
-          [-0.178, wrist * 1.18],
-        ],
-        suit ? gold : dark,
-      )
-      if (suit)
+        )
+        if (short)
+          upper.form(
+            [
+              [-0.116, size * 1.04],
+              [-0.099, size * 1.07],
+              [-0.096, size * 1.02],
+            ],
+            ivory,
+          )
+      }
+      const wrist = size * 0.69,
+        elbow = size * 0.85
+      if (!short) {
+        deform.push(
+          flexible(
+            arm,
+            hand,
+            [
+              [-0.399, wrist],
+              [-0.375, wrist * 1.08],
+              [-0.33, elbow * 1.08],
+              [-0.282, elbow * 1.16],
+              [-0.239, elbow * 1.08],
+              [-0.216, elbow * 0.99],
+              [-0.202, elbow * 1.04],
+              [-0.193, elbow],
+              [-0.178, elbow * 1.03],
+              [-0.156, size * 0.91],
+              [-0.089, size],
+              [-0.032, size * 1.07],
+              [0.008, size * 1.09],
+              [0.032, size * 0.969],
+              [0.05, size * 0.752],
+              [0.059, size * 0.49],
+              [0.063, 0.001],
+            ],
+            lite,
+            color,
+          ),
+        )
         lower.form(
           [
-            [-0.173, wrist * 1.165],
-            [-0.168, wrist * 1.196],
+            [-0.219, wrist],
+            [-0.207, wrist * 1.11],
+            [-0.178, wrist * 1.18],
           ],
-          ivory,
+          suit ? gold : dark,
         )
-    }
-    lower.form(
-      [
-        [-0.282, 0.017, 0.026],
-        [-0.264, 0.031, 0.041],
-        [-0.239, 0.033, 0.042],
-        [-0.213, 0.028, 0.029],
-        [-0.192, 0.023],
-      ],
-      skin,
-    )
-    for (let i = 0; i < 4; i++) {
-      const z = (i - 1.5) * 0.018,
-        len = 0.317 - 0.012 * Math.abs(1.6 - i)
+        if (suit)
+          lower.form(
+            [
+              [-0.173, wrist * 1.165],
+              [-0.168, wrist * 1.196],
+            ],
+            ivory,
+          )
+      }
       lower.form(
         [
-          [-len, 0.002, 0.002, z, -0.003 * side],
-          [-len + 0.007, 0.009, 0.009, z, -0.005 * side],
-          [-0.285, 0.011, 0.011, z, 0.007 * side],
-          [-0.264, 0.012, 0.011, z, 0.008 * side],
+          [-0.282, 0.017, 0.026],
+          [-0.264, 0.031, 0.041],
+          [-0.239, 0.033, 0.042],
+          [-0.213, 0.028, 0.029],
+          [-0.192, 0.023],
         ],
         skin,
       )
+      for (let i = 0; i < 4; i++) {
+        const z = (i - 1.5) * 0.018,
+          len = 0.317 - 0.012 * Math.abs(1.6 - i)
+        lower.form(
+          [
+            [-len, 0.002, 0.002, z, -0.003 * side],
+            [-len + 0.007, 0.009, 0.009, z, -0.005 * side],
+            [-0.285, 0.011, 0.011, z, 0.007 * side],
+            [-0.264, 0.012, 0.011, z, 0.008 * side],
+          ],
+          skin,
+        )
+      }
+      lower.form(
+        [
+          [-0.283, 0.001, 0.001, 0.032, -0.042 * side],
+          [-0.274, 0.012, 0.012, 0.032, -0.042 * side],
+          [-0.254, 0.014, 0.015, 0.026, -0.035 * side],
+          [-0.228, 0.015, 0.02, 0.018, -0.014 * side],
+        ],
+        skin,
+      )
+      if (!basic && short) upper.finish(arm)
+      lower.finish(hand)
     }
-    lower.form(
-      [
-        [-0.283, 0.001, 0.001, 0.032, -0.042 * side],
-        [-0.274, 0.012, 0.012, 0.032, -0.042 * side],
-        [-0.254, 0.014, 0.015, 0.026, -0.035 * side],
-        [-0.228, 0.015, 0.02, 0.018, -0.014 * side],
-      ],
-      skin,
-    )
-    if (!basic && short) upper.finish(arm)
-    lower.finish(hand)
+    joints.push({ side, arm, leg, hand, shin })
+    if (fitted?.lower) continue
     const thigh = new Parts(lite),
       calf = new Parts(lite)
     const baggy = ['21', '23', '24', '35'].includes(pants)
@@ -700,7 +709,16 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric) {
     foot.finish(ankle)
     if (thigh.pieces.length) thigh.finish(leg, cloth, baggy ? 0.043 : 0.012)
     calf.finish(shin)
-    joints.push({ side, arm, leg, hand, shin })
   }
-  return { root, body, face, joints, deform }
+  function pose(time: number, swing: number, pace: number) {
+    fitted?.pose(time, swing, pace)
+    for (const { side, arm, leg, hand, shin } of joints) {
+      arm.rotation.set(-side * swing * 0.34, 0, side * (0.303 - pace * 0.15 + 0.019 * Math.sin(time * 2.4)))
+      leg.rotation.x = side * swing * 0.38
+      hand.rotation.x = -0.093 - 0.11 * pace
+      shin.rotation.x = Math.max(0, -side * swing) * 0.43
+    }
+    for (const step of deform) step()
+  }
+  return { root, body, face, pose }
 }

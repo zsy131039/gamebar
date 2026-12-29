@@ -20,6 +20,11 @@ const vite = await createServer({
 await vite.listen()
 const smoke = process.argv.includes('--demo-check') || process.argv.includes('--check')
 const demo = !smoke && process.argv.includes('--demo')
+const moderation = process.argv.includes('--admin')
+if (moderation) {
+  await f.db.query('insert into gamebar_private.staff values ($1)', [f.ids[0]])
+  await f.db.query("update public.profiles set username='admin' where user_id=$1", [f.ids[0]])
+}
 const browser = await chromium.launch({ channel: 'chrome', headless: !demo }).catch(async (error) => {
   if (!String(error).includes('not found') && !String(error).includes("doesn't exist")) throw error
   return chromium.launch({ channel: 'msedge', headless: !demo })
@@ -47,6 +52,13 @@ try {
         user_metadata: {},
         aud: 'authenticated',
         created_at: new Date().toISOString(),
+      }
+      if (dest.pathname.endsWith('/rpc/game_admin_address')) {
+        const code = route.request().postDataJSON().code
+        const r = await f.db.query<{ address: string }>('select public.game_admin_address($1) as address', [
+          code,
+        ])
+        return route.fulfill({ status: 200, json: r.rows[0].address })
       }
       if (dest.pathname.endsWith('/rpc/game_ticket')) {
         const req = route.request().postDataJSON()
@@ -110,14 +122,16 @@ try {
     assert.equal(new URL(p.url()).pathname, '/gamebar/login')
     if (!demo && !smoke) await p.screenshot({ path: '.test-output/login' + i + '.png', fullPage: true })
     if (create) await p.click('[data-action=signup]')
-    await p.fill('[name=email]', email)
+    await p.fill('[name=email]', moderation && i === 0 ? 'admin' : email)
     await p.fill('[name=password]', 'fake-only')
     if (i === 0 && !demo && !smoke) {
       await p.click('#auth .big')
       assert(await p.locator('[name=invite]:invalid').count())
       await p.fill('[name=invite]', 'BAD-000-KEY')
       await p.click('#auth .big')
-      await p.getByText('邀请码无效，请核对后重试').waitFor()
+      await p
+        .getByText(moderation ? '账号或邀请码无效，请核对后重试。' : '邀请码无效，请核对后重试')
+        .waitFor()
     }
     await p.fill('[name=invite]', 'lab-000-dev')
     await p.click('#auth .big')
@@ -153,7 +167,52 @@ try {
   } else {
     const a = await player(0, 1366),
       b = await player(1, 390)
-    if (process.argv.includes('--bay')) {
+    if (moderation) {
+      assert.equal(await b.locator('nav [data-value=Admin]').count(), 0)
+      await a.click('nav [data-value=Admin]')
+      const target = f.ids[1]
+      const playerRow = a.locator('[data-action=manage][data-value="' + target + '"]')
+      await playerRow.waitFor()
+      a.on('dialog', (d) => d.accept())
+      await a.screenshot({ path: '.test-output/admin.png', fullPage: true })
+      await a.setViewportSize({ width: 390, height: 860 })
+      assert(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await a.screenshot({ path: '.test-output/admin-mobile.png', fullPage: true })
+      const manage = async (op: string, amount?: number) => {
+        await playerRow.click()
+        await a.selectOption('#moderate select[name=op]', op)
+        if (amount) await a.fill('#moderate [name=amount]', String(amount))
+        await a.fill('#moderate textarea', '临时测试')
+        await a.click('#moderate button')
+      }
+      await manage('balance', 123)
+      await a.getByText(/积分 123/).waitFor()
+      await b.click('nav [data-value=House]')
+      await b.click('[data-action=hide]')
+      await b.click('[data-action=bayJoin][data-value="1"]')
+      await b.click('[data-action=bayStart]')
+      await b.locator('.bay-tag:visible').first().waitFor()
+      await manage('ban', 1)
+      await b.locator('.suspended').waitFor()
+      assert.match(
+        await b.locator('.suspended p').innerText(),
+        /^你的账号已被封禁，\d{4}-\d\d-\d\d \d\d-\d\d-\d\d解封$/,
+      )
+      await b.screenshot({ path: '.test-output/banned.png' })
+      await b.reload()
+      await b.locator('.suspended').waitFor()
+      assert.equal(await b.locator('button:visible').count(), 1)
+      await manage('unban')
+      await a.getByText('已解除封禁', { exact: true }).waitFor()
+      await b.click('.suspended button')
+      await b.fill('[name=email]', 'new1@example.invalid')
+      await b.fill('[name=password]', 'fake-only')
+      await b.fill('[name=invite]', 'lab-000-dev')
+      await b.click('#auth .big')
+      await b.locator('[data-action=tables]').waitFor()
+      assert.deepEqual(errors, [])
+      console.log('管理员入口、积分修改、海湾局中封禁、刷新锁屏、解封后登录通过')
+    } else if (process.argv.includes('--bay')) {
       for (const [i, p] of [a, b].entries()) {
         await p.click('nav [data-value=House]')
         await p.click('[data-action=hide]')

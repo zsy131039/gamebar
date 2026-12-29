@@ -449,7 +449,16 @@ export class Dungeon {
         m = this.mates.get(p.id)!
       m.visible = i !== index && !p.safe && p.hits < 3 && distance(this.actors[index], a) > 0.2
       m.position.set(a.x * tile, 0, a.z * tile)
-      if (m instanceof Figure && m.visible) m.animate(t, Math.min(1, delta * 12))
+      if (m instanceof Figure && m.visible) {
+        m.animate(t, Math.min(1, delta * 12))
+        const origin = this.actors[index],
+          range = distance(origin, a)
+        const facing = ((a.x - origin.x) * Math.sin(this.yaw) - (a.z - origin.z) * Math.cos(this.yaw)) / range
+        const beam = this.lamp.visible
+          ? (T.MathUtils.smoothstep(facing, 0.77, 0.96) * 0.58) / (1 + range * range * 0.13)
+          : 0
+        m.shade((this.s.power ? 0.24 : 0.051) + beam + (t < this.blast ? 0.27 : 0))
+      }
       if (delta > 0.035) m.rotation.y = Math.atan2(dx, dz)
       if (i !== index) continue
       if (delta > 0.03) {

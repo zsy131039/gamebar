@@ -83,7 +83,7 @@ export function panel(page: Page, me: Account, l: Lobby, results: Person[], veri
   return (
     heading +
     `<div class="columns"><form class="paper list" id="profile"><h3>个人资料 · 信誉 ${me.rep}</h3>
- <label>用户名<input name="name" required minlength="2" maxlength="16" value="${esc(me.name)}"></label>
+ <label>用户名<input name="name" ${me.admin ? 'readonly' : ''} required minlength="2" maxlength="16" value="${esc(me.name)}"></label>
  <label>性别<select name="gender">${['保密', '男', '女', '其他'].map((g) => `<option ${me.gender === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
  <label>展示成就<select name="display"><option value="">不展示</option>${me.badges.map((b) => `<option value="${esc(b.id)}" ${b.id === me.display ? 'selected' : ''} ${!b.earned ? 'disabled' : ''}>${esc(b.name)}${b.earned ? '' : ' · 未解锁'}</option>`).join('')}</select></label>
  ${Object.entries(settings)
@@ -93,7 +93,7 @@ export function panel(page: Page, me: Account, l: Lobby, results: Person[], veri
    )
    .join('')}
  <button class="primary wide">保存设置</button></form>
- <section><div class="paper list"><h3>邮箱验证 · 选填</h3>${verified ? '<p>邮箱已验证</p>' : '<p>不验证也能游玩。点击邮件中的链接即可完成验证。</p>' + button('verifyMail', '发送验证邮件', 'soft wide')}</div><form class="paper list" id="password"><h3>修改密码</h3><label>新密码<input type="password" name="pwd" autocomplete="new-password" required></label><label>再次输入新密码<input type="password" name="repeat" autocomplete="new-password" required></label>
+ <section><div class="paper list" ${me.admin ? 'hidden' : ''}><h3>邮箱验证 · 选填</h3>${verified ? '<p>邮箱已验证</p>' : '<p>不验证也能游玩。点击邮件中的链接即可完成验证。</p>' + button('verifyMail', '发送验证邮件', 'soft wide')}</div><form class="paper list" id="password"><h3>修改密码</h3><label>新密码<input type="password" name="pwd" autocomplete="new-password" required></label><label>再次输入新密码<input type="password" name="repeat" autocomplete="new-password" required></label>
  <button class="soft wide">更新密码</button></form><div class="paper list"><h3>我的成就</h3>
  ${me.badges.map((b) => `<div class="line">${esc(b.name)}<small>${b.earned ? '已获得' : '未解锁'}</small></div>`).join('')}
  ${button('page', '管理好友 ' + icon('ChevronRight'), 'soft wide', 'Users')}</div></section></div>`

@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient, type Session } from '@supabase/supabase-js'
 
-export type Access = { allowed: boolean; verified: boolean }
+export type Access = { allowed: boolean; verified: boolean; bannedUntil?: string }
 type BackendError = { message: string; code?: string; status?: number }
 
 export function accessError(e: BackendError) {
@@ -27,7 +27,11 @@ export function accessError(e: BackendError) {
 export async function enter(client: SupabaseClient, ticket: string | null): Promise<Access> {
   const { data, error } = await client.rpc('game_enter', { ticket })
   if (error) throw Error(accessError(error))
-  return { allowed: data?.allowed === true, verified: data?.verified === true }
+  return {
+    allowed: data?.allowed === true,
+    verified: data?.verified === true,
+    bannedUntil: data?.bannedUntil,
+  }
 }
 
 export async function loginWithInvite(
@@ -35,7 +39,13 @@ export async function loginWithInvite(
   input: { email: string; password: string },
   code: string,
   register: boolean,
-): Promise<{ session: Session; verified: boolean }> {
+): Promise<{ session: Session; verified: boolean; bannedUntil?: string }> {
+  if (!register && input.email.toLowerCase() === 'admin') {
+    const { data, error } = await client.rpc('game_admin_address', { code: code.trim().toUpperCase() })
+    if (error) throw Error(accessError(error))
+    if (typeof data !== 'string' || !data) throw Error('账号或邀请码无效，请核对后重试。')
+    input = { ...input, email: data }
+  }
   const { data: ticket, error } = await client.rpc('game_ticket', {
     address: input.email,
     code: code.trim().toUpperCase(),
@@ -51,7 +61,7 @@ export async function loginWithInvite(
   try {
     const access = await enter(client, ticket)
     if (!access.allowed) throw Error('请核对邀请码并重新登录。')
-    return { session: result.data.session, verified: access.verified }
+    return { session: result.data.session, verified: access.verified, bannedUntil: access.bannedUntil }
   } catch (e) {
     await client.auth.signOut({ scope: 'local' })
     throw e
