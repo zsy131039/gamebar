@@ -32,11 +32,14 @@ export async function drawPortraits() {
   canvas.style.cssText = 'position:fixed;left:-300px;top:0;width:112px;height:112px;pointer-events:none'
   canvas.setAttribute('aria-hidden', 'true')
   try {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+    if (!update().size) return
     const { Studio } = await import('./studio.ts')
     document.body.append(canvas)
     studio = new Studio(canvas)
     const tried = new Set<string>()
     for (let i = 0; i < 12; i++) {
+      if (i) await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
       const entry = Array.from(update()).find(([id]) => !tried.has(id))
       if (!entry) break
       const [key, look] = entry

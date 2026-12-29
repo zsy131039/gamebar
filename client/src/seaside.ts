@@ -1,3 +1,5 @@
+import { Drive, LocalMotion } from './motion.ts'
+import { bayGrid } from '../../shared/src/bay.ts'
 import * as T from 'three'
 import { island, baySize as size, HIDE_SECONDS, PREP_SECONDS, type BayState } from '../../shared/src/bay.ts'
 import type { Account, Action, Look } from '../../shared/src/protocol.ts'
@@ -62,7 +64,10 @@ export class Seaside {
   private stickX = 0
   private stickZ = 0
   private raf = 0
-  private timer = 0
+  private motion = new LocalMotion()
+  private inputStream = new Drive((x, z) => {
+    if (!this.locked) this.send({ type: 'bayMove', match: this.state.match!, x, z })
+  })
   private last = 0
   private directed = false
   private elapsed = 0
@@ -98,7 +103,6 @@ export class Seaside {
     this.resize()
     this.sync(s)
     this.raf = requestAnimationFrame(this.draw)
-    this.timer = window.setInterval(() => this.input(), 110)
   }
   sync(s: BayState) {
     this.state = s
@@ -144,6 +148,7 @@ export class Seaside {
       if (!unit) continue
       unit.point.set((data[i + 1] * size) / 1000, 0.024, (data[i + 2] * size) / 1000)
       unit.facing = data[i + 3] / 100
+      if (data[i] === this.slot) this.motion.sample(data[i + 1] / 1000, data[i + 2] / 1000, performance.now())
       unit.seen = true
       if (!unit.root.visible) {
         unit.root.position.copy(unit.point)
@@ -188,12 +193,15 @@ export class Seaside {
     const dt = Math.min(90, t - this.last)
     this.last = t
     const factor = 1 - Math.exp(-dt / 58)
-    for (const u of this.markers.values()) {
+    const prediction = this.focus === this.slot ? this.motion.draw(t, bayGrid) : undefined
+    for (const [slot, u] of this.markers) {
       u.root.visible = u.seen
       u.label.hidden = !u.seen
       if (!u.seen) continue
       const v = u.root.position.distanceTo(u.point)
-      u.root.position.lerp(u.point, factor)
+      if (slot === this.slot && prediction)
+        u.root.position.set(prediction.x * size, 0.024, prediction.z * size)
+      else u.root.position.lerp(u.point, factor)
       const dy = u.facing - u.root.rotation.y
       u.root.rotation.y += Math.atan2(Math.sin(dy), Math.cos(dy)) * factor
       u.figure?.animate(t, Math.min(1, v * 4))
@@ -252,14 +260,16 @@ export class Seaside {
     const down = (key: string) => Number(this.keys.has('Key' + key))
     const x = this.stickX + down('D') - down('A'),
       z = this.stickZ + down('S') - down('W')
-    if (x || z || this.directed) this.send({ type: 'bayMove', match: this.state.match!, x, z })
+    this.motion.drive(x, z, this.state.seeker === this.slot ? 1.58 : 1.28)
+    if (x || z || this.directed) this.inputStream.set(x, z)
     this.directed = !!(x || z)
   }
   private stop = () => {
     this.keys.clear()
     this.stickX = this.stickZ = 0
     this.root.querySelector<HTMLElement>('#stick i')!.style.transform = ''
-    if (this.directed) this.send({ type: 'bayMove', match: this.state.match!, x: 0, z: 0 })
+    this.motion.drive(0, 0, 0)
+    if (this.directed) this.inputStream.set(0, 0)
     this.directed = false
   }
   private bind() {
@@ -283,10 +293,17 @@ export class Seaside {
         )
           return
         this.keys.add(e.code)
+        this.input()
       },
       opts,
     )
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code), opts)
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        if (this.keys.delete(e.code)) this.input()
+      },
+      opts,
+    )
     const drag = (e: PointerEvent) => {
       if (!stick.hasPointerCapture(e.pointerId)) return
       const rect = stick.getBoundingClientRect(),
@@ -295,6 +312,7 @@ export class Seaside {
       const mag = Math.max(31, Math.hypot(x, z))
       this.stickX = x / mag
       this.stickZ = z / mag
+      this.input()
       stick.querySelector('i')!.style.transform =
         'translate(' + this.stickX * 32 + 'px,' + this.stickZ * 32 + 'px)'
     }
@@ -348,6 +366,9 @@ export class Seaside {
         }
         this.target.position.set(x * size, 0.067, z * size)
         this.tapUntil = performance.now() + 1350
+        this.inputStream.dispose()
+        this.directed = false
+        this.motion.drive(0, 0, 0)
         this.send({ type: 'bayWalk', x, z, match: this.state.match! })
       },
       opts,
@@ -355,7 +376,7 @@ export class Seaside {
   }
   dispose() {
     cancelAnimationFrame(this.raf)
-    clearInterval(this.timer)
+    this.inputStream.dispose()
     this.abort.abort()
     for (const u of this.markers.values()) u.figure?.dispose()
     this.scene.traverse((o) => {

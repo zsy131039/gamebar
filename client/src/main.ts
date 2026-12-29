@@ -1,4 +1,5 @@
 import './style.css'
+import './aero.css'
 import { SocialPanel } from './social.ts'
 import { Shop } from './shop.ts'
 import { drawPortraits } from './portraits.ts'
@@ -99,7 +100,20 @@ function tick() {
 window.setInterval(tick, 1000)
 let shop: Shop | undefined
 const social = new SocialPanel(act)
+// 同一帧的房间、在线状态、账号消息只绘制一次，按钮本地操作依然立即生效。
+let renderRequest = 0
+function scheduleDraw() {
+  if (!renderRequest)
+    renderRequest = requestAnimationFrame(() => {
+      renderRequest = 0
+      draw()
+    })
+}
 function draw() {
+  if (renderRequest) {
+    cancelAnimationFrame(renderRequest)
+    renderRequest = 0
+  }
   social.sync(
     session && lobby ? me : null,
     bay ? 'hide-' + bay.id : table ? 'table-' + table.id : expedition ? 'horror' : 'lobby',
@@ -235,8 +249,22 @@ function act(a: Action) {
   if (!online || !room) return notice('正在连接，请稍候')
   room.send('act', a)
 }
+let pending = 0
+function endPending() {
+  window.clearTimeout(pending)
+  pending = 0
+  document.querySelector('.await-turn')?.classList.remove('await-turn')
+  document.querySelector('.await-point')?.classList.remove('await-point')
+}
 function play(move: Move) {
   if (!table?.match || !table.state) return
+  if (!online || !room) return notice('正在连接，请稍候')
+  if (pending) return
+  document.querySelector('.mine')?.classList.add('await-turn')
+  const point = 'at' in move ? move.at : 'to' in move ? move.to : null
+  if (point !== null)
+    document.querySelector('[data-action="point"][data-value="' + point + '"]')?.classList.add('await-point')
+  pending = window.setTimeout(endPending, 4000)
   act({ type: 'play', move, match: table.match, step: table.state.step })
 }
 function remember(r: Room) {
@@ -298,25 +326,36 @@ async function connect() {
       backoff: (attempt: number, d: number) => d * 2 ** attempt,
     })
     r.onMessage('account', (v: Account) => {
+      if (epoch !== generation) return
+      const unchanged = me && JSON.stringify(me) === JSON.stringify(v)
       me = v
+      if (unchanged) return
       if (lobby) {
         const focused = document.activeElement
         if (focused instanceof HTMLInputElement && focused.closest('#profile,#password,#search')) return
-        draw()
+        scheduleDraw()
       }
     })
     r.onMessage('lobby', (v: Lobby) => {
+      if (epoch !== generation) return
+      if (lobby && JSON.stringify(lobby) === JSON.stringify(v)) return
       const first = !lobby
       lobby = v
       if (
         me &&
         (first ||
-          (page === 'House' && !table && !document.activeElement?.closest('#video')) ||
+          (page === 'House' &&
+            !expedition?.match &&
+            !bay?.match &&
+            !table &&
+            !document.activeElement?.closest('#video')) ||
           (page === 'Users' && document.activeElement?.tagName !== 'INPUT'))
       )
-        draw()
+        scheduleDraw()
     })
     r.onMessage('table', (v: (Table & { now: number }) | null) => {
+      if (epoch !== generation) return
+      endPending()
       if (v) skew = v.now - Date.now()
       if (v?.match !== table?.match || v?.state?.step !== table?.state?.step) {
         chosen.clear()
@@ -325,7 +364,7 @@ async function connect() {
       if (v) mode = 'tables'
       table = v
       remember(r!)
-      if (me && lobby && page === 'House') draw()
+      if (me && lobby && page === 'House') scheduleDraw()
     })
     r.onMessage('bay', (v: BayState | null) => {
       if (epoch !== generation) return
@@ -336,7 +375,7 @@ async function connect() {
       }
       bay = v
       remember(r!)
-      if (me && lobby) draw()
+      if (me && lobby) scheduleDraw()
     })
     r.onMessage('bayFrame', (data: number[]) => {
       if (epoch !== generation) return
@@ -352,7 +391,7 @@ async function connect() {
       if (!v && expedition) mode = 'menu'
       expedition = v
       remember(r!)
-      if (me && lobby) draw()
+      if (me && lobby) scheduleDraw()
     })
     r.onMessage('frame', (data: number[]) => {
       if (epoch === generation) {
@@ -372,13 +411,19 @@ async function connect() {
     r.onMessage('messages', (v) => {
       if (epoch === generation) social.receive(v)
     })
-    r.onMessage('notice', notice)
+    r.onMessage('notice', (message: string) => {
+      if (epoch === generation) {
+        endPending()
+        notice(message)
+      }
+    })
     r.onMessage('results', (v: Person[]) => {
       results = v
       if (!v.length) notice('没找到可添加的岛友')
-      draw()
+      scheduleDraw()
     })
     r.onDrop(() => {
+      endPending()
       if (epoch === generation) {
         online = false
         state('连接中断，正在恢复原座位…')
@@ -389,7 +434,6 @@ async function connect() {
       social.reconnected()
       state()
       remember(r!)
-      act({ type: 'refresh' })
     })
     r.onLeave(() => reconnect(epoch))
     r.onError(() => notice('连接异常，请稍候'))
@@ -617,6 +661,7 @@ document.addEventListener('click', async (e) => {
       location.reload()
       break
     case 'hide':
+      void import('./seaside.ts').catch(() => {})
       mode = 'hide'
       page = 'House'
       draw()
@@ -636,6 +681,7 @@ document.addEventListener('click', async (e) => {
         act({ type: 'bayLeave' })
       break
     case 'horror':
+      void import('./dungeon.ts').catch(() => {})
       mode = 'horror'
       page = 'House'
       draw()
@@ -674,7 +720,7 @@ document.addEventListener('click', async (e) => {
       if (v === 'House' && !table) mode = bay ? 'hide' : expedition ? 'horror' : 'menu'
       page = v as Page
       draw()
-      if (page !== 'House') act({ type: 'refresh' })
+      if (page === 'Trophy' || page === 'History' || page === 'Users') act({ type: 'refresh' })
       break
     case 'open':
       modal(choose(v))
@@ -725,7 +771,8 @@ document.addEventListener('click', async (e) => {
       }
       if (b.cells[n] * (b.turn ? -1 : 1) > 0) {
         from = from === n ? -1 : n
-        draw()
+        document.querySelector('.board .selected')?.classList.remove('selected')
+        el.classList.toggle('selected', from !== -1)
       } else if (from !== -1) play({ from, to: n })
       else notice('请先选择自己的棋子')
       break
@@ -739,7 +786,11 @@ document.addEventListener('click', async (e) => {
     case 'card':
       if (chosen.has(n)) chosen.delete(n)
       else chosen.add(n)
-      draw()
+      el.classList.toggle('chosen', chosen.has(n))
+      {
+        const playButton = document.querySelector<HTMLButtonElement>('[data-action="playCards"]')
+        if (playButton) playButton.disabled = !document.querySelector('.mine') || !chosen.size
+      }
       break
     case 'playCards':
       play({ cards: [...chosen] })

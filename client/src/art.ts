@@ -1,3 +1,4 @@
+import { pearlLogo } from './pearl.ts'
 import {
   createElement,
   House,
@@ -69,7 +70,7 @@ const icons = {
 export function icon(n: keyof typeof icons) {
   return createElement(icons[n]).outerHTML
 }
-export const brand = `<div class="brand"><svg viewBox="0 0 54 48" aria-hidden="true"><g transform="rotate(-14 21 26)"><rect x="3" y="7" width="34" height="36" rx="10" fill="#14594e"/><circle cx="14" cy="18" r="4" fill="#fff8de"/><circle cx="26" cy="30" r="4" fill="#fff8de"/></g><g transform="rotate(13 37 27)" stroke="#faf7ed" stroke-width="2.5"><rect x="20" y="12" width="31" height="31" rx="9" fill="#e76b46"/><circle cx="35.5" cy="27.5" r="4.7" fill="#fff8de"/></g></svg>同桌岛</div>`
+export const brand = '<div class="brand">' + pearlLogo + '同桌岛</div>'
 export function face(model: string) {
   return `<g stroke="#253d37" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="#fff9e6">
  ${model === 'cat' ? '<path fill="#344842" d="M14 57 13 20Q14 15 36 31Q50 26 64 31Q86 15 87 20L86 57Z"/>' : model === 'bear' ? '<circle cx="24" cy="33" r="15" fill="#c08753"/><circle cx="76" cy="33" r="15" fill="#c08753"/>' : '<path d="M28 43Q12 5 29 4Q40 3 45 40M55 40Q60 3 71 4Q88 5 72 43"/><path stroke="#ffb396" stroke-width="6" d="m30 16 5 17m35-17-5 17"/>'}

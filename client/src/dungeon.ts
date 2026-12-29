@@ -1,3 +1,4 @@
+import { Drive, LocalMotion } from './motion.ts'
 import * as T from 'three'
 import { Figure } from './figure.ts'
 import { human } from './outfit.ts'
@@ -59,7 +60,16 @@ export class Dungeon {
   moving = false
   map: Layout
   stick = { x: 0, y: 0 }
-  walkAt = 0
+  private motion = new LocalMotion()
+  private inputStream = new Drive((x, z) => {
+    if (this.s.match && this.observer === this.me.id)
+      this.send({ type: 'move', match: this.s.match, x, z, heading: this.yaw })
+  })
+  private previewLight?: { on: boolean; until: number }
+  private text(selector: string, value: string) {
+    const el = this.el(selector)
+    if (el.textContent !== value) el.textContent = value
+  }
   steps = 0
   pipe = 0
   raf = 0
@@ -173,6 +183,11 @@ export class Dungeon {
     this.el('#observe').hidden = !watch
     this.el('.gear').hidden = watch
     this.el('#stick').hidden = watch
+    if (watch) {
+      this.motion.reset()
+      this.inputStream.dispose()
+      this.moving = false
+    }
     if (!watch) this.observer = me.id
     else if (!s.people.some((p) => p.id === this.observer && p.hits < 3 && !p.safe)) this.cycle()
     this.updateMates()
@@ -250,12 +265,21 @@ export class Dungeon {
   }
   frame(data: number[]) {
     this.data = data
+    const i = this.s.people.findIndex((p) => p.id === this.me.id)
+    if (i >= 0 && data.length === 3 + 5 * this.s.people.length)
+      this.motion.sample(data[3 + i * 5] / 100, data[4 + i * 5] / 100, performance.now())
     this.actors = this.s.people.map((_, i) => this.actors[i] || { ...spawn })
   }
   press(type: 'shoot' | 'torch' | 'interact') {
     if (!this.s.match || this.observer !== this.me.id) return
     this.effects.unlock()
-    if (type === 'torch') this.effects.play('light')
+    if (type === 'torch') {
+      this.effects.play('light')
+      this.previewLight = {
+        on: !(this.previewLight?.on ?? this.lamp.visible),
+        until: performance.now() + 420,
+      }
+    }
     this.send({ type, match: this.s.match })
   }
   input(canvas: HTMLCanvasElement) {
@@ -359,8 +383,8 @@ export class Dungeon {
   }
 
   drive(x: number, z: number) {
-    if (this.s.match && this.observer === this.me.id)
-      this.send({ type: 'move', match: this.s.match, x, z, heading: this.yaw })
+    this.motion.drive(x, z, 1.05)
+    this.inputStream.set(x, z)
   }
   navigation(a: Pos, t: number) {
     const use = this.el('#use')
@@ -375,7 +399,7 @@ export class Dungeon {
               ? '撤离'
               : '互动'
     use.classList.toggle('near', target !== '互动')
-    use.textContent = target + (innerWidth > 760 ? ' · E' : '')
+    this.text('#use', target + (innerWidth > 760 ? ' · E' : ''))
     if (document.querySelector('dialog[open],.social-panel') || !this.el('#options').hidden) return
     const has = (s: string) => Number(this.keys.has(s))
     const forward = has('KeyW') + has('ArrowUp') - has('KeyS') - has('ArrowDown') - this.stick.y
@@ -388,8 +412,7 @@ export class Dungeon {
       }
       return
     }
-    if (t < this.walkAt) return
-    this.walkAt = t + 160
+
     this.moving = true
     const s = Math.sin(this.yaw),
       c = Math.cos(this.yaw)
@@ -440,15 +463,21 @@ export class Dungeon {
           this.effects.play('step')
         }
       }
+      this.navigation(a, t)
+      const view = this.observer === this.me.id ? (this.motion.draw(t, this.map.grid) ?? a) : a
       this.cam.position.set(
-        a.x * tile,
+        view.x * tile,
         1.55 + (delta > 0.035 && !this.v.gentle ? 0.025 * Math.sin(t / 78) : 0),
-        a.z * tile,
+        view.z * tile,
       )
       this.cam.rotation.set(this.pitch, -this.yaw, 0, 'YXZ')
-      this.navigation(a, t)
     }
-    this.lamp.visible = !!d[j + 3]
+    if (
+      this.previewLight &&
+      (this.observer !== this.me.id || this.previewLight.until < t || this.previewLight.on === !!d[j + 3])
+    )
+      this.previewLight = undefined
+    this.lamp.visible = this.previewLight?.on ?? !!d[j + 3]
     this.flash.intensity = t < this.blast ? 7 : 0
     this.gun.position.z = t < this.blast ? -0.35 : -0.43
     const { body, head, jaw } = this.enemy,
@@ -481,20 +510,22 @@ export class Dungeon {
       jaw.rotation.x = -0.2 + Math.sin(t * 0.01) * 0.19
     }
     this.el('.vignette').classList.toggle('alarm', scare || d[2] === 1)
-    if (t >= this.expires) this.el('.hint').textContent = ''
+    if (t >= this.expires) this.text('.hint', '')
     if (t > this.pipe) {
       this.pipe = t + 4200 + Math.random() * 5700
       this.effects.play('pipe')
     }
-    this.el('.bearing').textContent = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][
-      ((Math.round((this.yaw * 4) / Math.PI) % 8) + 8) % 8
-    ]
-    this.el('time').textContent = mm(
-      Math.max(0, Math.floor((Date.now() + this.syncTime - this.s.started) / 1000)),
+    this.text(
+      '.bearing',
+      ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][
+        ((Math.round((this.yaw * 4) / Math.PI) % 8) + 8) % 8
+      ],
     )
-    this.el('#torch').textContent = d[j + 3] ? '手电 · 开' : '手电 · 关'
-    this.el('#fire').textContent = d[j + 4] ? (d[j + 4] / 10).toFixed(1) + ' 秒' : '震退枪'
-    this.el<HTMLButtonElement>('#fire').disabled = d[j + 4] > 0
+    this.text('time', mm(Math.max(0, Math.floor((Date.now() + this.syncTime - this.s.started) / 1000))))
+    this.text('#torch', (this.previewLight?.on ?? !!d[j + 3]) ? '手电 · 开' : '手电 · 关')
+    this.text('#fire', d[j + 4] ? (d[j + 4] / 10).toFixed(1) + ' 秒' : '震退枪')
+    const fire = this.el<HTMLButtonElement>('#fire')
+    if (fire.disabled !== d[j + 4] > 0) fire.disabled = d[j + 4] > 0
     this.renderer?.render(this.scene, this.cam)
     if (scare && this.renderer) {
       this.renderer.autoClear = false
@@ -518,6 +549,7 @@ export class Dungeon {
   }
   dispose() {
     cancelAnimationFrame(this.raf)
+    this.inputStream.dispose()
     this.abort.abort()
     this.effects.dispose()
     for (const m of this.mates.values()) if (m instanceof Figure) m.dispose()

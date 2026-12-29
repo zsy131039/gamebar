@@ -177,9 +177,15 @@ export class Hall {
       m.link?.send('notice', '信誉记录已更新，可在记录中查看')
     }
   }
+  private reads = new WeakMap<Member, number>()
+  private background = new WeakSet<Member>()
   async refresh(m: Member) {
+    const version = (this.reads.get(m) || 0) + 1
+    this.reads.set(m, version)
     try {
-      m.account = await this.store.account(m.id)
+      const next = await this.store.account(m.id)
+      if (this.reads.get(m) !== version || this.members.get(m.id) !== m) return
+      m.account = next
       m.link?.send('account', m.account)
     } catch {
       m.link?.send('notice', '资料同步失败，请稍后刷新')
@@ -205,6 +211,17 @@ export class Hall {
         await this.social.handle(m, a)
       } catch (err) {
         link.send('notice', friendly(err))
+      }
+      return
+    }
+    // 浏览榜单不占用对局操作锁，不向其他房间广播。
+    if (a?.type === 'refresh') {
+      if (this.background.has(m) || m.busy) return
+      this.background.add(m)
+      try {
+        await this.refresh(m)
+      } finally {
+        this.background.delete(m)
       }
       return
     }
@@ -309,15 +326,10 @@ export class Hall {
       } else if (a.type === 'search') {
         link.send('results', await this.store.search(m.id, a.name))
       } else {
-        if (a.type !== 'refresh') {
-          const notice = await this.store.change(m.id, a)
-          link.send('notice', notice)
-          if (a.type === 'friend') {
-            const other = this.members.get(a.target)
-            if (other) await this.refresh(other)
-          }
-        }
-        await this.refresh(m)
+        const notice = await this.store.change(m.id, a)
+        link.send('notice', notice)
+        const other = a.type === 'friend' ? this.members.get(a.target) : undefined
+        await Promise.all([this.refresh(m), other && this.refresh(other)])
         m.desk?.update()
         m.bay?.sync()
         if (u.find(m)) u.sync()

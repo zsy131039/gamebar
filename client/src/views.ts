@@ -1,3 +1,4 @@
+import { controller } from './pearl.ts'
 import { avatar, brand, icon, scene } from './art.ts'
 import {
   games,
@@ -40,7 +41,7 @@ export const button = (a: string, text: string, style = '', data = '', disabled 
 export function login(signup: boolean) {
   return `<header><div class="wrap">${brand}${button('help', icon('CircleHelp') + ' 游玩说明', 'quiet')}</div></header>
  <main class="welcome wrap"><section class="poster"><h1>好久不见，<br>来玩一局吧<span>！</span></h1>
- <p>桌游大厅 · 多人恐怖</p>${scene()}</section>
+ <p>桌游大厅　·　海湾藏猫猫　·　地下封锁</p>${controller}</section>
  <form id="auth" class="paper">
  <h2>${signup ? '加入同桌岛' : '欢迎回来'}</h2><p>${signup ? '注册后即可游玩，可在设置中验证邮箱。' : '请用邮箱、密码和邀请码登录。'}</p>
  <label>邮箱<div class="field">${icon('Mail')}<input name="email" type="email" placeholder="请输入邮箱地址" autocomplete="email" required></div></label>
