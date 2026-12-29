@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
-import { copyFile, mkdir, cp } from 'node:fs/promises'
+import { copyFile, mkdir, cp, access } from 'node:fs/promises'
 import { join } from 'node:path'
 function publicKey(key: string) {
   if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return true
@@ -30,11 +30,15 @@ export default defineConfig(({ mode, command }) => {
         name: 'pages-login',
         async writeBundle(opts) {
           const dir = opts.dir ?? 'dist'
-          // 分块人物和服装由 Three.js 构建。只发布仍在使用的头饰、耳机模型及预览图。
+          // 发布两档角色、头饰与耳机，排除旧版全身模型和已改为程序生成的衣物。
           await cp('public/wardrobe', join(dir, 'wardrobe'), {
             recursive: true,
-            filter: (path) => !path.endsWith('.glb') || /(?:07|25|26|27|29)\.glb$/.test(path),
+            filter: (path) => !path.endsWith('.glb') || /[\\/](?:base|portrait|07|25|26|27|29)\.glb$/.test(path),
           })
+          for (const id of ['F38', 'M39'])
+            for (const lod of ['', 'lite'])
+              for (const file of ['base.glb', 'portrait.glb'])
+                await access(join(dir, 'wardrobe', id, lod, file))
           await mkdir(join(dir, 'login'), { recursive: true })
           await copyFile(join(dir, 'index.html'), join(dir, 'login', 'index.html'))
         },
