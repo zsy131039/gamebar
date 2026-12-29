@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { blockRig } from './block-rig.ts'
+import { islandRig } from './island-rig.ts'
 import { Fabric } from './fabric.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -21,10 +21,10 @@ function release(root: T.Object3D) {
   resources.forEach((r) => r.dispose())
 }
 
-// 按服装编号生成分块版型，头饰和耳机保留原有 GLB 并绑定至新头部。
+// 按服装编号生成曲面版型，头饰和耳机保留原有 GLB 并绑定至新头部。
 export class Figure extends T.Group {
   private revision = 0
-  private rig?: ReturnType<typeof blockRig>
+  private rig?: ReturnType<typeof islandRig>
   private cloth = new Fabric()
   private seed = Math.random() * 4
   private last = 0
@@ -34,7 +34,7 @@ export class Figure extends T.Group {
   async dress(look: Look, lite: boolean) {
     if (!human(look.model)) throw Error('未知的人物')
     const seq = ++this.revision
-    const rig = blockRig(look, lite, this.cloth)
+    const rig = islandRig(look, lite, this.cloth)
     const ids = [look.wear?.hat, look.wear?.audio].filter(
       (id): id is string => !!id && ['07', '25', '26', '27', '29'].includes(id),
     )
@@ -43,8 +43,8 @@ export class Figure extends T.Group {
         const item = (
           await loader.loadAsync(wardrobeURL + look.model + (lite ? '/lite/' : '/') + id + '.glb')
         ).scene
-        item.scale.set(id === '29' ? 2.83 : 3.6, id === '29' ? 2.21 : 2.56, 3.16)
-        item.position.set(0, -1.653 * item.scale.y, 0.055)
+        item.scale.set(id === '29' ? 2.18 : 2.74, id === '29' ? 1.84 : 2.18, 2.39)
+        item.position.set(0, -1.653 * item.scale.y - 0.01, 0.037)
         rig.face.group.add(item)
       }),
     )
@@ -80,11 +80,16 @@ export class Figure extends T.Group {
     body.position.y = Math.sin(time * 2.4) * 0.007 + 0.024 * Math.abs(swing)
     body.rotation.y = 0.05 * swing
     for (const { side, arm, leg, hand, shin } of joints) {
-      arm.rotation.set(-side * swing * 0.34, 0, side * (0.052 + 0.019 * Math.sin(time * 2.4)))
+      arm.rotation.set(
+        -side * swing * 0.34,
+        0,
+        side * (0.303 - this.pace * 0.15 + 0.019 * Math.sin(time * 2.4)),
+      )
       leg.rotation.x = side * swing * 0.38
       hand.rotation.x = -0.093 - 0.11 * this.pace
       shin.rotation.x = Math.max(0, -side * swing) * 0.43
     }
+    for (const step of this.rig.deform) step()
     this.cloth.step(dt, this.rotation.y, this.pace, time)
   }
   dispose() {

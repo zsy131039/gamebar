@@ -16,7 +16,11 @@ test('免费角色、跨角色衣柜、套装互斥、积分交易和权限', as
   const clothes = initial.shop.filter((x) => !['skin', 'model'].includes(x.kind))
   assert.equal(clothes.length, 36)
   for (const model of ['F38', 'M39']) {
-    assert(initial.shop.some((s) => s.id === model && s.owned && s.price === 0 && !s.equipped))
+    assert(
+      initial.shop.some(
+        (s) => s.id === model && s.owned && s.price === 0 && s.equipped === (model === 'M39'),
+      ),
+    )
     for (const part of ['00', 'head', ...clothes.map((x) => x.value)])
       await access('client/public/wardrobe/' + model + '/' + part + '.webp')
     for (const part of ['07', '25', '26', '27', '29']) {
@@ -29,6 +33,7 @@ test('免费角色、跨角色衣柜、套装互斥、积分交易和权限', as
   await assert.rejects(buy('wear01'))
   await assert.rejects(equip('wear01'))
   await db.query('update player_points set balance=3000 where user_id=$1', [a])
+  await equip('bunny')
   await buy('wear01')
   await assert.rejects(buy('wear01'))
   await assert.rejects(equip('wear01'))

@@ -26,6 +26,7 @@ export type Action =
   | { type: 'roster' | 'messages' }
   | { type: 'say'; channel: string; body: string }
   | { type: 'flag'; target: string; message?: string; reason: string; channel: string }
+  | import('./bay.ts').BayAction
   | import('./lockdown.ts').Controls
   | { type: 'underground' | 'begin' | 'depart' }
   | { type: 'video'; settings: import('./lockdown.ts').Video }
@@ -114,7 +115,7 @@ export type Account = Person & {
   friends: (Person & { relation: 'friend' | 'sent' | 'received' })[]
   history: {
     id: string
-    game: Game | 'horror'
+    game: Game | 'horror' | 'hide'
     result: string
     points: number
     rep: number
@@ -124,6 +125,7 @@ export type Account = Person & {
   logs: { reason: string; delta: number; after: number }[]
 }
 export type Lobby = {
+  bays?: import('./bay.ts').BayInfo[]
   underground?: { count: number; playing: boolean }
   rooms: Summary[]
   online: number

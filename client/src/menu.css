@@ -1,6 +1,6 @@
 .modes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
 }
 .mode.paper {
@@ -14,7 +14,7 @@
   justify-content: start;
 }
 .mode .cover {
-  height: clamp(215px, 24vw, 310px);
+  height: clamp(140px, 17vw, 230px);
   background: #edf0d8;
   display: grid;
   place-items: center;
@@ -81,7 +81,7 @@
 .mode:hover .mode-info b svg {
   transform: translateX(3px);
 }
-@media (max-width: 990px) {
+@media (min-width: 701px) {
   .mode-info b {
     position: static;
     margin-top: 10px;
@@ -90,7 +90,7 @@
     padding: 20px;
   }
 }
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .modes {
     grid-template-columns: 1fr;
     gap: 16px;

@@ -2,6 +2,7 @@ import { icon, scene } from './art.ts'
 import { button } from './views.ts'
 import type { Lobby } from '../../shared/src/protocol.ts'
 import './menu.css'
+import { postcard } from './bay-lobby.ts'
 
 function night() {
   const pine = '<path d="M0 -146 -37 -79 -19 -83 -51 -32 -30 -36 -68 24 65 24 31 -36 52 -31 17 -82 35 -79Z"/>'
@@ -24,6 +25,7 @@ export function menu(l: Lobby) {
   return `<div class="heading"><div><h2>今天玩什么？</h2><span class="status">${l.online} 人在线</span></div>${button('help', icon('CircleHelp') + ' 玩法说明', 'quiet')}</div>
  <section class="modes">
  <button class="paper mode" data-action="tables"><span class="cover">${scene()}</span><span class="mode-info"><small>${l.rooms.length} 张牌桌 · 空闲 ${free} 桌</small><strong>桌游大厅</strong><span>五子棋、围棋、象棋、斗地主</span><b>挑一张桌 ${icon('ArrowRight')}</b></span></button>
+ <button class="paper mode bay-card" data-action="hide"><span class="cover">${postcard}</span><span class="mode-info"><small>2 间房 · 每房 1–8 人</small><strong>海湾藏猫猫</strong><span>捉迷藏 · 在灯塔和小巷间躲猫猫</span><b>选择房间 ${icon('ArrowRight')}</b></span></button>
  <button class="paper mode night" data-action="horror"><span class="cover">${night()}</span><span class="mode-info"><small>${l.underground?.count ?? 0} / 4 人 · 频繁突脸与音效</small><strong>地下封锁</strong><span>多人恐怖 · 恢复供电，逃离地下设施</span><b>查看房间 ${icon('ArrowRight')}</b></span></button>
  </section>`
 }

@@ -66,7 +66,7 @@ export class Studio {
     this.observer.observe(canvas)
     if (canvas.closest('.runway')) this.raf = requestAnimationFrame(this.run)
   }
-  render(y = this.face ? 1.49 : 0.93, span = this.face ? 1.13 : 2.04, pitch = 0) {
+  render(y = this.face ? 1.49 : 0.98, span = this.face ? 1.13 : 2.15, pitch = 0) {
     const el = this.renderer.domElement,
       w = el.clientWidth,
       h = el.clientHeight

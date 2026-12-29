@@ -7,6 +7,9 @@ import { brand } from './art.ts'
 import { briefing, prefs } from './bunker.ts'
 import type { Expedition, Cue } from '../../shared/src/lockdown.ts'
 import type { Dungeon } from './dungeon.ts'
+import { bays } from './bay-lobby.ts'
+import type { BayState } from '../../shared/src/bay.ts'
+import type { Seaside } from './seaside.ts'
 import { menu } from './menu.ts'
 import { practiceHome, Practice } from './practice.ts'
 import { createClient, type Session } from '@supabase/supabase-js'
@@ -36,7 +39,7 @@ const auth = client?.auth
 let verified = false,
   authPending = false,
   mailUntil = 0
-type Mode = 'menu' | 'tables' | 'horror'
+type Mode = 'hide' | 'menu' | 'tables' | 'horror'
 let mode: Mode = 'menu'
 function route(signed: boolean) {
   const path = signed ? root : loginPath
@@ -53,6 +56,10 @@ let session: Session | null = null,
   lobby: Lobby | null = null,
   table: Table | null = null
 let expedition: Expedition | null = null
+let bay: BayState | null = null,
+  coast: Seaside | undefined,
+  bayFrame: number[] = [],
+  loadingBay = false
 let world: Dungeon | undefined,
   loadingWorld = false,
   frame: number[] = []
@@ -95,12 +102,47 @@ const social = new SocialPanel(act)
 function draw() {
   social.sync(
     session && lobby ? me : null,
-    table ? 'table-' + table.id : expedition ? 'horror' : 'lobby',
-    expedition?.match ? 'game' : page === 'House' && mode === 'menu' && !table ? 'menu' : 'panel',
+    bay ? 'hide-' + bay.id : table ? 'table-' + table.id : expedition ? 'horror' : 'lobby',
+    bay?.match || expedition?.match
+      ? 'game'
+      : page === 'House' && mode === 'menu' && !table
+        ? 'menu'
+        : 'panel',
   )
-  if (shop && (!session || !me || page !== 'Store' || expedition?.match)) {
+  if (shop && (!session || !me || page !== 'Store' || bay?.match || expedition?.match)) {
     shop.dispose()
     shop = undefined
+  }
+  if (session && me && bay?.match) {
+    if (coast) {
+      coast.sync(bay)
+      return
+    }
+    if (!loadingBay) {
+      loadingBay = true
+      app.innerHTML = '<main class="loading3d">正在驶向海湾…</main>'
+      import('./seaside.ts')
+        .then(({ Seaside }) => {
+          if (!me || !session || !bay?.match) return
+          coast = new Seaside(app, me, bay, act)
+          coast.frame(bayFrame)
+        })
+        .catch(() => {
+          if (bay?.match)
+            app.innerHTML =
+              '<main class="loading3d">海湾加载失败 ' +
+              button('reload', '重新载入', 'primary') +
+              button('bayLeave', '离开', 'soft') +
+              '</main>'
+        })
+        .finally(() => (loadingBay = false))
+    }
+    return
+  }
+  if (coast) {
+    coast.dispose()
+    coast = undefined
+    bayFrame = []
   }
   if (session && me && expedition?.match) {
     const run = expedition
@@ -173,7 +215,9 @@ function draw() {
           ? button('page', icon('ArrowLeft') + ' 主菜单', 'quiet', 'House') + hall(lobby)
           : mode === 'horror'
             ? briefing(me, lobby, expedition)
-            : menu(lobby)
+            : mode === 'hide'
+              ? bays(me, lobby, bay)
+              : menu(lobby)
         : panel(page, me, lobby, results, verified)
   if (page === 'Store') {
     shop ??= new Shop(me)
@@ -203,6 +247,7 @@ function remember(r: Room) {
       roomId: r.roomId,
       tableId: table?.id,
       underground: expedition?.match,
+      bay: bay?.id,
       sessionId: r.sessionId,
       token: r.reconnectionToken,
     }),
@@ -281,6 +326,22 @@ async function connect() {
       table = v
       remember(r!)
       if (me && lobby && page === 'House') draw()
+    })
+    r.onMessage('bay', (v: BayState | null) => {
+      if (epoch !== generation) return
+      if (v?.match !== bay?.match) bayFrame = []
+      if (v) {
+        mode = 'hide'
+        if (v.match) page = 'House'
+      }
+      bay = v
+      remember(r!)
+      if (me && lobby) draw()
+    })
+    r.onMessage('bayFrame', (data: number[]) => {
+      if (epoch !== generation) return
+      bayFrame = data
+      coast?.frame(data)
     })
     r.onMessage('expedition', (v: Expedition | null) => {
       if (epoch !== generation) return
@@ -366,6 +427,8 @@ async function logout() {
   me = null
   lobby = null
   table = null
+  bay = null
+  bayFrame = []
   expedition = null
   frame = []
   page = 'House'
@@ -553,6 +616,25 @@ document.addEventListener('click', async (e) => {
     case 'reload':
       location.reload()
       break
+    case 'hide':
+      mode = 'hide'
+      page = 'House'
+      draw()
+      break
+    case 'bayJoin': {
+      const check = document.createElement('canvas').getContext('webgl2')
+      if (!check) return notice('请开启硬件加速后再进入海湾')
+      check.getExtension('WEBGL_lose_context')?.loseContext()
+      act({ type: 'bayJoin', id: n })
+      break
+    }
+    case 'bayStart':
+      act({ type: 'bayStart' })
+      break
+    case 'bayLeave':
+      if (!bay?.match || bay.settling || confirm('本局未结束，离开将计为退出。确定离开吗？'))
+        act({ type: 'bayLeave' })
+      break
     case 'horror':
       mode = 'horror'
       page = 'House'
@@ -589,7 +671,7 @@ document.addEventListener('click', async (e) => {
       draw()
       break
     case 'page':
-      if (v === 'House' && !table) mode = expedition ? 'horror' : 'menu'
+      if (v === 'House' && !table) mode = bay ? 'hide' : expedition ? 'horror' : 'menu'
       page = v as Page
       draw()
       if (page !== 'House') act({ type: 'refresh' })

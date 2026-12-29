@@ -22,6 +22,8 @@ export { GRACE_SECONDS }
 const engines = { five: Five, go: Go, chess: Chess, cards: Landlord }
 type Link = { sessionId: string; send: (name: string, payload: unknown) => void }
 import { Social } from './social.ts'
+import { Bay } from './bay.ts'
+import { HIDE_ROOMS } from '../../shared/src/bay.ts'
 import { Lockdown } from './lockdown.ts'
 export type Member = {
   id: string
@@ -29,6 +31,7 @@ export type Member = {
   link: Link | null
   session: string
   desk?: Desk
+  bay?: Bay
   watch: boolean
   busy: boolean
 }
@@ -89,6 +92,7 @@ class Desk {
   }
 }
 export class Hall {
+  bays = Array.from({ length: HIDE_ROOMS }, (_, i) => new Bay(this, i + 1))
   underground = new Lockdown(this)
   social = new Social(this)
   members = new Map<string, Member>()
@@ -108,6 +112,7 @@ export class Hall {
     link.send('account', account)
     link.send('table', null)
     link.send('expedition', null)
+    link.send('bay', null)
     this.lobby()
   }
   lobby() {
@@ -117,6 +122,7 @@ export class Hall {
     for (const { account, link } of this.members.values()) {
       if (!link) continue
       const state: Lobby = {
+        bays: this.bays.map((b) => b.info()),
         underground: { count: this.underground.people.length, playing: this.underground.playing },
         rooms,
         online,
@@ -136,6 +142,7 @@ export class Hall {
     if (!m || m.link !== link) return
     m.link = null
     m.desk?.update()
+    m.bay?.sync()
     if (this.underground.find(m)) this.underground.sync()
     this.lobby()
   }
@@ -146,6 +153,8 @@ export class Hall {
     link.send('account', m.account)
     if (m.desk) m.desk.update()
     else link.send('table', null)
+    if (m.bay) m.bay.sync()
+    else link.send('bay', null)
     if (this.underground.find(m)) this.underground.sync()
     else link.send('expedition', null)
     this.lobby()
@@ -155,6 +164,7 @@ export class Hall {
     const m = this.session(link)
     if (!m || (m.link && m.link !== link)) return
     m.link = null
+    m.bay?.leave(m)
     this.underground.leave(m)
     this.leave(m)
     this.members.delete(m.id)
@@ -178,6 +188,7 @@ export class Hall {
   async action(link: Link, a: Action) {
     const m = this.session(link)
     if (!m || m.link !== link) return
+    if (a && (a.type === 'bayMove' || a.type === 'bayWalk')) return m.bay?.control(m, a)
     if (
       a &&
       (a.type === 'move' ||
@@ -208,12 +219,23 @@ export class Hall {
       const u = this.underground
       if (a.type === 'begin') return await u.begin(m)
       if (a.type === 'depart') return u.leave(m)
-      if (a.type === 'join' || a.type === 'underground') {
-        requireRule(!u.find(m) && !d, '请先离开当前房间')
+      if (a.type === 'bayStart') return await m.bay?.start(m)
+      if (a.type === 'bayLeave') return m.bay?.leave(m)
+      if (a.type === 'join' || a.type === 'underground' || a.type === 'bayJoin') {
+        requireRule(!m.bay && !u.find(m) && !d, '请先离开当前房间')
         requireRule(
-          !u.pending.has(m.id) && !this.desks.some((t) => t.pending?.players.some((p) => p.uid === m.id)),
+          !this.bays.some((b) => b.pending.has(m.id)) &&
+            !u.pending.has(m.id) &&
+            !this.desks.some((t) => t.pending?.players.some((p) => p.uid === m.id)),
           '上局正在结算，请稍后入座',
         )
+      }
+      if (a.type === 'bayJoin') {
+        const bay = this.bays[a.id - 1]
+        requireRule(Number.isInteger(a.id) && bay, '请选择海湾房间')
+        checkReputation('hide', await this.store.reputation(m.id))
+        if (m.link === link) bay.join(m)
+        return
       }
       if (a.type === 'underground') {
         checkReputation('horror', await this.store.reputation(m.id))
@@ -297,6 +319,7 @@ export class Hall {
         }
         await this.refresh(m)
         m.desk?.update()
+        m.bay?.sync()
         if (u.find(m)) u.sync()
         this.lobby()
       }
@@ -393,6 +416,7 @@ export class Hall {
     )
   }
   shutdown() {
+    this.bays.forEach((b) => b.shutdown())
     this.underground.shutdown()
     for (const d of this.desks) clearTimeout(d.timer)
   }

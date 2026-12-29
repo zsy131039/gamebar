@@ -27,6 +27,25 @@ test('游戏服务专属账号可结算、提交举报，不能自行核实或�
     })
     await store.change(a, { type: 'report', target: b, match: id, reason: '不文明游戏' })
     assert.equal((await store.account(a)).balance, 15)
+    const start = Date.now()
+    const run = {
+      id: crypto.randomUUID(),
+      room: 2,
+      ai: false,
+      start,
+      end: start + 300000,
+      reason: '测试海湾',
+      players: [
+        { uid: a, outcome: 'win' },
+        { uid: b, outcome: 'loss' },
+      ],
+    }
+    await store.bay(run)
+    await store.bay(run)
+    assert.equal((await store.account(a)).balance, 30)
+    await db.exec('set role authenticated')
+    await assert.rejects(store.bay({ ...run, id: crypto.randomUUID() }), /permission denied/)
+    await db.exec('set role gamebar_server')
     await assert.rejects(
       db.exec('select gamebar_private.review(gen_random_uuid(),true)'),
       /permission denied/,

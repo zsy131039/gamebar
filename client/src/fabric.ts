@@ -106,6 +106,7 @@ export function jewel(id: string, lite: boolean) {
   rim.scale.set(0.055, 0.076, 0.013)
   rim.position.z = -0.014
   pin.add(rim, gem)
-  pin.position.set(0, 1.14, id === '28' ? 0.245 : 0.185)
+  pin.scale.setScalar(0.59)
+  pin.position.set(0, id === '28' ? 1.16 : 1.071, id === '28' ? 0.168 : 0.128)
   return pin
 }

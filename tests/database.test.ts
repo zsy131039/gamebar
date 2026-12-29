@@ -28,7 +28,7 @@ test('PostgreSQL 事务、信誉、账号及 RLS', async (t) => {
     const user = await get()
     assert.equal(user.rep, 90)
     assert.equal(user.balance, 0)
-    assert.equal(user.look.model, 'bunny')
+    assert.equal(user.look.model, 'M39')
     const action = {
       type: 'profile' as const,
       name: '岛友小茶',

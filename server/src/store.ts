@@ -44,6 +44,17 @@ export class Store {
       JSON.stringify(m.players),
     ])
   }
+  async bay(run: Omit<Settlement, 'game'> & { end: number }) {
+    await this.sql('select gamebar_private.bay($1,$2,$3,$4,$5,$6,$7)', [
+      run.id,
+      run.room,
+      run.ai,
+      new Date(run.start).toISOString(),
+      new Date(run.end).toISOString(),
+      run.reason,
+      JSON.stringify(run.players),
+    ])
+  }
   async lockdown(r: RunResult) {
     await this.sql('select gamebar_private.lockdown($1,$2,$3,$4,$5)', [
       r.id,
