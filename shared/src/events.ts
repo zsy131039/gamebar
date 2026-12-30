@@ -7,6 +7,7 @@ export const targets = {
   cards: '斗地主',
   hide: '海湾藏猫猫',
   horror: '地下封锁',
+  battle: '多人战场',
 }
 export const metrics = { play: '完成对局', win: '胜利或通关', earn: '获得对局积分', checkin: '累计签到' }
 export type Task = { metric: keyof typeof metrics; game: keyof typeof targets; goal: number; label: string }

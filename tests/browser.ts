@@ -169,7 +169,100 @@ try {
   } else {
     const a = await player(0, 1366),
       b = await player(1, 390)
-    if (events) {
+    if (process.argv.includes('--front')) {
+      const real = Date.now
+      const extra = Math.max(0, Date.parse('2027-01-01T00:01:00Z') - real())
+      Date.now = () => real() + extra
+      try {
+        f.hall.lobby()
+        const room = f.hall.front
+        for (const p of [a, b]) {
+          await p.click('nav [data-value=House]')
+          await p.click('.battle:not(.locked)')
+          await p.click('[data-action=frontJoin]')
+          await p.locator('[data-action=frontLeave]').waitFor()
+        }
+        for (const i of [1, 3, 2, 4, 0]) {
+          await a.click('[data-action=frontVote]')
+          for (const p of [a, b]) {
+            await p.click('[data-action=ballot][data-value="' + i + '"]')
+            await p.locator('.picked').waitFor()
+            assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+          }
+          if (i === 1) {
+            await a.screenshot({ path: '.test-output/vote.png', fullPage: true })
+            await b.screenshot({ path: '.test-output/vote-mobile.png', fullPage: true })
+          }
+          await room.step(room.until)
+          assert.equal(room.map, i)
+          for (const [j, p] of [a, b].entries()) {
+            await p.locator('.front-kits').waitFor()
+            const side = room.players[j].team
+            const kit = i === 1 && j === 0 ? 2 : i === 3 && j === 1 ? 1 : i === 2 && side === 0 ? 3 : 0
+            if (i === 1) await p.screenshot({ path: '.test-output/front-kit' + j + '.png' })
+            await p.click('[data-action=deploy][data-value="' + kit + '"]')
+            await p.locator('.front-label:visible').first().waitFor()
+          }
+          await a.waitForTimeout(400)
+          if (i === 1) {
+            const unit = room.players[0],
+              prev = unit.x
+            await a.keyboard.down('KeyD')
+            await a.waitForTimeout(620)
+            await a.keyboard.up('KeyD')
+            assert(unit.x > prev)
+            const box = (await b.locator('.front-joy').boundingBox())!,
+              mobile = room.players[1],
+              before = mobile.z
+            await b.mouse.move(box.x + 42, box.y + 42)
+            await b.mouse.down()
+            await b.mouse.move(box.x + 42, box.y + 78)
+            await b.waitForTimeout(550)
+            await b.mouse.up()
+            assert(mobile.z > before)
+            await a.waitForTimeout(510)
+          }
+          const point = room.field.objective
+          if (i !== 2) {
+            room.players.forEach((p, j) =>
+              Object.assign(p, {
+                x: point.x + (j ? 2 : -2),
+                z: point.z + (j ? -1 : 1),
+                shield: 0,
+                expires: 0,
+              }),
+            )
+          } else {
+            const k = room.players.findIndex((p) => !p.team)
+            room.players[k].z = 6
+            await [a, b][k].click('.front-land:enabled')
+            await [a, b][k].locator('.front-land').waitFor({ state: 'hidden' })
+            assert.equal(room.players[k].kit, 0)
+          }
+          await a.waitForTimeout(750)
+          await a.screenshot({ path: '.test-output/front-map' + i + '.png' })
+          if (i === 1) {
+            await b.screenshot({ path: '.test-output/front-mobile.png' })
+            await a.keyboard.down('Space')
+            await b.locator('.front-kits').waitFor()
+            await a.keyboard.up('Space')
+            assert.equal(room.players[1].hp, 0)
+            await b.click('[data-action=deploy][data-value="1"]')
+            await b.locator('.front-joy').waitFor()
+            await b.keyboard.press('KeyT')
+            await b.locator('.compose input').waitFor()
+            await b.keyboard.press('Escape')
+          }
+          await room.step(room.until)
+          await a.locator('.front-result').waitFor()
+          await a.locator('[data-action=frontVote]').waitFor()
+          assert.deepEqual(errors, [])
+        }
+        console.log('战场双端投票、五图部署、摇杆、键鼠交战、上岸、重部署、结算及复用通过')
+      } finally {
+        Date.now = real
+      }
+    } else if (events) {
       const jump = async (ms: number) => {
         const real = Date.now
         try {
@@ -194,9 +287,9 @@ try {
       try {
         Date.now = () => Date.parse('2027-01-01T00:01:00Z')
         await b.click('.battle:not(.locked)')
-        await b.locator('.arena-info').waitFor()
+        await b.locator('.front-lobby').waitFor()
         await b.screenshot({ path: '.test-output/battle-ready.png', fullPage: true })
-        await b.click('.arena-info .primary')
+        await b.click('.front-lobby [data-value=House]')
       } finally {
         Date.now = real
       }
@@ -408,7 +501,11 @@ try {
         await a.click('[data-action=category][data-value=套装]')
         await a.click('[data-action=inspect][data-value=wear01]')
         await a.locator('.runway canvas:visible').waitFor()
+        await a.click('[data-action=walkPreview]')
+        await a.getByText('站立', { exact: true }).waitFor()
         await a.screenshot({ path: '.test-output/suits.png', fullPage: true })
+        await a.click('[data-action=walkPreview]')
+        await a.getByText('试走', { exact: true }).waitFor()
         await a.click('[data-action=buy][data-value=wear01]')
         await a.getByText('积分不足，完成对局可获得积分').waitFor()
         await f.db.query('update player_points set balance=500 where user_id=$1', [f.ids[0]])

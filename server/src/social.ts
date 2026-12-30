@@ -15,13 +15,15 @@ export class Social {
     this.hall = h
   }
   channel(m: Member) {
-    return m.bay
-      ? 'hide-' + m.bay.id
-      : m.desk
-        ? 'table-' + m.desk.id
-        : this.hall.underground.find(m)
-          ? 'horror'
-          : 'lobby'
+    return m.front
+      ? 'battle'
+      : m.bay
+        ? 'hide-' + m.bay.id
+        : m.desk
+          ? 'table-' + m.desk.id
+          : this.hall.underground.find(m)
+            ? 'horror'
+            : 'lobby'
   }
   prune() {
     for (const channel of this.archive.keys())
@@ -32,7 +34,11 @@ export class Social {
     const channel = this.channel(m),
       history = this.archive.get(channel) || []
     const viewers = [...this.hall.members.values()].filter((p) => p.link && this.channel(p) === channel)
-    const match = m.bay?.match ?? m.desk?.match ?? (channel === 'horror' ? this.hall.underground.match : null)
+    const match =
+      m.front?.match ??
+      m.bay?.match ??
+      m.desk?.match ??
+      (channel === 'horror' ? this.hall.underground.match : null)
     const now = Date.now()
     if (a.type === 'roster') {
       m.link?.send('roster', { channel, people: viewers.map(publicPlayer) })

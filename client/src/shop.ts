@@ -79,6 +79,12 @@ export class Shop {
           this.character = v
           if (this.item()?.kind === 'model') this.selected = v
           break
+        case 'walkPreview':
+          if (this.studio) {
+            this.studio.walking = !this.studio.walking
+            this.controls(this.item()!)
+          }
+          return
         case 'portrait':
           this.closeUp = !this.closeUp
           if (this.studio) {
@@ -129,7 +135,12 @@ export class Shop {
           .map((x) => button('fitModel', esc(x.name), this.character === x.value ? 'picked' : '', x.value))
           .join('') +
         '</div>' +
-        button('portrait', icon(this.closeUp ? 'UserRound' : 'Search') + (this.closeUp ? '全身' : '近看'), '')
+        button(
+          'portrait',
+          icon(this.closeUp ? 'UserRound' : 'Search') + (this.closeUp ? '全身' : '近看'),
+          '',
+        ) +
+        button('walkPreview', this.studio?.walking ? '站立' : '试走', 'walk-preview')
       : ''
   }
   private paint() {

@@ -117,6 +117,27 @@ test('活动权限、定时发布、四种任务、一次领奖、兑换名额�
     await assert.rejects(store.eventAction(q, { type: 'claim', id, revision: revision + 1 }), /已结束/)
     assert.equal((await store.events(p)).entries.length, 0)
     assert.equal((await store.account(p)).balance, 125)
+    await save({
+      ...draft,
+      title: '战场任务',
+      starts: iso(-60000),
+      tasks: [{ metric: 'win', label: '赢一局', game: 'battle', goal: 1 }],
+    })
+    assert.equal((await store.events(q)).entries[0].tasks[0].progress, 0)
+    await store.battle({
+      id: crypto.randomUUID(),
+      room: 1,
+      ai: false,
+      start: now - 30000,
+      end: now - 2000,
+      reason: '模拟结算',
+      players: [
+        { uid: q, outcome: 'win' },
+        { uid: owner, outcome: 'loss' },
+      ],
+    })
+    assert.equal((await store.events(q)).entries[0].tasks[0].progress, 1)
+    assert.equal((await store.events(p)).entries[0].tasks[0].progress, 0)
     await db.exec('reset role')
     assert.equal(
       (await db.query('select * from points_log where user_id=$1 and match_id is null', [p])).rows.length,

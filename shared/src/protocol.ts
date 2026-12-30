@@ -62,6 +62,7 @@ export type Action =
   | { type: 'say'; channel: string; body: string }
   | { type: 'flag'; target: string; message?: string; reason: string; channel: string }
   | import('./bay.ts').BayAction
+  | import('./front.ts').FrontAction
   | import('./lockdown.ts').Controls
   | { type: 'underground' | 'begin' | 'depart' }
   | { type: 'video'; settings: import('./lockdown.ts').Video }
@@ -151,7 +152,7 @@ export type Account = Person &
     friends: (Person & { relation: 'friend' | 'sent' | 'received' })[]
     history: {
       id: string
-      game: Game | 'horror' | 'hide'
+      game: Game | 'horror' | 'hide' | 'battle'
       result: string
       points: number
       rep: number
@@ -163,6 +164,7 @@ export type Account = Person &
 export type Lobby = {
   serverNow?: number
   bays?: import('./bay.ts').BayInfo[]
+  front?: import('./front.ts').FrontInfo
   underground?: { count: number; playing: boolean }
   rooms: Summary[]
   online: number

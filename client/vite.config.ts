@@ -30,10 +30,10 @@ export default defineConfig(({ mode, command }) => {
         name: 'pages-login',
         async writeBundle(opts) {
           const dir = opts.dir ?? 'dist'
-          // 发布两档角色、头饰与耳机，排除旧版全身模型和已改为程序生成的衣物。
+          // 只发布两档基础人物及预览。衣物、头饰与耳机使用角色关节实时生成。
           await cp('public/wardrobe', join(dir, 'wardrobe'), {
             recursive: true,
-            filter: (path) => !path.endsWith('.glb') || /[\\/](?:base|portrait|07|25|26|27|29)\.glb$/.test(path),
+            filter: (path) => !path.endsWith('.glb') || /[\\/](?:base|portrait)\.glb$/.test(path),
           })
           for (const id of ['F38', 'M39'])
             for (const lod of ['', 'lite'])

@@ -5,10 +5,21 @@ export class Fabric {
   private points = Array.from({ length: 6 }, (_, i) => new T.Vector3(0, -i * 0.128, 0))
   private old = this.points.map((p) => p.clone())
   private rest = 0
-  private lastYaw = 0
+  private lastYaw = NaN
+  reset() {
+    this.speed = this.rest = 0
+    this.lastYaw = NaN
+    for (let i = 0; i < 6; i++) {
+      this.points[i].set(0, -i * 0.128, 0)
+      this.old[i].copy(this.points[i])
+      this.offsets[i].set(0, 0)
+    }
+  }
   private speed = 0
   readonly offsets = this.points.map(() => new T.Vector2())
   step(dt: number, yaw: number, speed: number, clock: number) {
+    if (!Number.isFinite(this.lastYaw)) this.lastYaw = yaw
+    dt = Math.max(0.001, dt)
     const turn = T.MathUtils.clamp(Math.sin(yaw - this.lastYaw) / dt, -5, 5)
     const accel = T.MathUtils.clamp((speed - this.speed) / dt, -8, 8)
     this.lastYaw = yaw

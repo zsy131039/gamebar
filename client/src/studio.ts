@@ -9,6 +9,7 @@ export class Studio {
   renderer: T.WebGLRenderer
   yaw = 0.16
   face = false
+  walking = false
   private observer: ResizeObserver
   private raf = 0
   private last = 0
@@ -16,7 +17,7 @@ export class Studio {
     this.raf = requestAnimationFrame(this.run)
     if (this.renderer.domElement.hidden || document.hidden || t - this.last < 1000 / 30) return
     this.last = t
-    this.model.animate(t)
+    this.model.animate(t, this.walking ? 0.93 : 0)
     this.render()
   }
   private abort = new AbortController()

@@ -65,7 +65,7 @@ export function panel(page: Page, me: Account, l: Lobby, results: Person[], veri
      .map(
        (
          h,
-       ) => `<article><div class="line"><b>${h.game === 'horror' ? '地下封锁' : h.game === 'hide' ? '海湾藏猫猫' : games[h.game]} · ${result[h.result]}</b><span>积分 ${delta(h.points)} · 信誉 ${delta(h.rep)}</span></div>
+       ) => `<article><div class="line"><b>${h.game === 'battle' ? '多人战场' : h.game === 'horror' ? '地下封锁' : h.game === 'hide' ? '海湾藏猫猫' : games[h.game]} · ${result[h.result]}</b><span>积分 ${delta(h.points)} · 信誉 ${delta(h.rep)}</span></div>
  <small>${new Date(h.at).toLocaleString('zh-CN')}</small>
  ${h.rivals.map((p) => button('report', icon('Flag') + (p.reported ? '已举报 ' : '举报 ') + esc(p.name), 'quiet', h.id + ',' + p.id, p.reported)).join('')}</article>`,
      )

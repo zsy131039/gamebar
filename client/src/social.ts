@@ -184,9 +184,11 @@ export class SocialPanel {
         ? '大厅聊天'
         : this.channel === 'horror'
           ? '地下封锁 · 房间聊天'
-          : this.channel.startsWith('hide-')
-            ? '海湾 ' + this.channel.slice(5) + ' 号房 · 房间聊天'
-            : this.channel.slice(6) + ' 号桌 · 房间聊天'
+          : this.channel === 'battle'
+            ? '多人战场 · 房间聊天'
+            : this.channel.startsWith('hide-')
+              ? '海湾 ' + this.channel.slice(5) + ' 号房 · 房间聊天'
+              : this.channel.slice(6) + ' 号桌 · 房间聊天'
     this.root.innerHTML =
       '<section class="social-panel" aria-label="聊天与玩家"><div class="social-top"><strong>' +
       (mode === 'chat' ? title : mode === 'players' ? '在线玩家' : '提交人工核实') +

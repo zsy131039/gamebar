@@ -2,12 +2,9 @@ import * as T from 'three'
 import { islandRig } from './island-rig.ts'
 import { miniature } from './miniature.ts'
 import { Fabric } from './fabric.ts'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { Look } from '../../shared/src/protocol.ts'
-import { human, wardrobeURL } from './outfit.ts'
+import { human } from './outfit.ts'
 
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 function release(root: T.Object3D) {
   const resources = new Set<{ dispose: () => void }>()
   root.traverse((o) => {
@@ -35,6 +32,7 @@ export class Figure extends T.Group {
   private last = 0
   private stride = 0
   private pace = 0
+  private forward = new T.Vector3()
   private blinkAt = 0
   async dress(look: Look, lite: boolean) {
     if (!human(look.model)) throw Error('未知的人物')
@@ -45,24 +43,7 @@ export class Figure extends T.Group {
       release(rig.root)
       return false
     }
-    const ids = [look.wear?.hat, look.wear?.audio].filter(
-      (id): id is string => !!id && ['07', '25', '26', '27', '29'].includes(id),
-    )
-    const results = await Promise.allSettled(
-      ids.map(async (id) => {
-        const item = (
-          await loader.loadAsync(wardrobeURL + look.model + (lite ? '/lite/' : '/') + id + '.glb')
-        ).scene
-        item.scale.set(id === '29' ? 2.54 : 2.74, id === '29' ? 1.84 : 2.18, id === '29' ? 2.71 : 2.39)
-        item.position.set(0, -1.653 * item.scale.y + (id === '29' ? 0.033 : -0.01), 0.037)
-        rig.face.group.add(item)
-      }),
-    )
-    if (seq !== this.revision || results.some((r) => r.status === 'rejected')) {
-      release(rig.root)
-      if (seq !== this.revision) return false
-      throw Error('装扮加载失败')
-    }
+    this.cloth.reset()
     release(this)
     this.clear()
     this.rig = rig
@@ -95,8 +76,9 @@ export class Figure extends T.Group {
     )
     body.position.y = Math.sin(time * 2.4) * 0.007 + 0.024 * Math.abs(swing)
     body.rotation.y = 0.05 * swing
+    this.getWorldDirection(this.forward)
+    this.cloth.step(dt, Math.atan2(this.forward.x, this.forward.z), this.pace, time)
     pose(time, swing, this.pace)
-    this.cloth.step(dt, this.rotation.y, this.pace, time)
   }
   dispose() {
     this.inks.clear()

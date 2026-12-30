@@ -106,34 +106,15 @@ function portrait(scene: T.Group, look: Look) {
 export async function miniature(look: Look, lite: boolean) {
   const path = wardrobeURL + look.model + (lite ? '/lite/' : '/')
   const w = look.wear
-  const upper = !w?.suit && !w?.top,
-    lower = !w?.suit && !w?.pants && w?.shoes !== '22'
+  // 穿搭共用一套关节。基础运动装保留原来的全身蒙皮。
+  const basic = !w?.suit && !w?.top && !w?.pants && w?.shoes !== '22'
   const [head, base] = await Promise.all([
     asset(path + 'portrait.glb'),
-    upper || lower ? asset(path + 'base.glb') : undefined,
+    basic ? asset(path + 'base.glb') : undefined,
   ])
   const face = portrait(head, look)
   if (!base) return { face }
   base.scale.setScalar(scale)
-  base.traverse((o) => {
-    if (!(o instanceof T.Mesh)) return
-    o.visible = o.material.name.startsWith('Upper') ? upper : lower
-    if (upper || !o.visible) return
-    // 单穿上衣时将内侧裤腰收进下摆。描边和布料使用相同的权重，腿部和脚部保持原比例。
-    const g = o.geometry,
-      p = g.attributes.position
-    g.computeBoundingBox()
-    const { min, max } = g.boundingBox!
-    const cx = (max.x + min.x) * 0.5,
-      cz = min.z + (max.z - min.z) * 0.34
-    for (let i = 0; i < p.count; i++) {
-      const h = (p.getY(i) - min.y) / (max.y - min.y)
-      if (h < 0.81) continue
-      const w = T.MathUtils.smoothstep(h, 0.81, 0.95)
-      p.setX(i, T.MathUtils.lerp(p.getX(i), cx, w * 0.18))
-      p.setZ(i, T.MathUtils.lerp(p.getZ(i), cz, w * 0.44))
-    }
-  })
   const joint = (name: string) => base.getObjectByName(name)!
   const limbs = [-1, 1].map((side) => {
     const suffix = side < 0 ? 'R' : 'L'
@@ -156,6 +137,6 @@ export async function miniature(look: Look, lite: boolean) {
       foot.rotation.x = -0.08 * step
     }
   }
-  return { face, tailoring: { base, upper, lower, pose } }
+  return { face, tailoring: { base, upper: true, lower: true, pose } }
 }
 export type Miniature = Awaited<ReturnType<typeof miniature>>

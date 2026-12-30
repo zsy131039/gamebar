@@ -24,6 +24,7 @@ const engines = { five: Five, go: Go, chess: Chess, cards: Landlord }
 type Link = { sessionId: string; send: (name: string, payload: unknown) => void }
 import { Social } from './social.ts'
 import { Bay } from './bay.ts'
+import { Front } from './front.ts'
 import { HIDE_ROOMS } from '../../shared/src/bay.ts'
 import { Lockdown } from './lockdown.ts'
 export type Member = {
@@ -33,6 +34,7 @@ export type Member = {
   session: string
   desk?: Desk
   bay?: Bay
+  front?: Front
   watch: boolean
   busy: boolean
 }
@@ -95,6 +97,7 @@ class Desk {
 export class Hall {
   bays = Array.from({ length: HIDE_ROOMS }, (_, i) => new Bay(this, i + 1))
   underground = new Lockdown(this)
+  front = new Front(this)
   social = new Social(this)
   members = new Map<string, Member>()
   desks = Array.from({ length: TABLES }, (_, i) => new Desk(i + 1))
@@ -123,6 +126,7 @@ export class Hall {
     link.send('table', null)
     link.send('expedition', null)
     link.send('bay', null)
+    link.send('front', null)
     this.lobby()
   }
   lobby() {
@@ -133,6 +137,7 @@ export class Hall {
       if (!link) continue
       const state: Lobby = {
         serverNow: Date.now(),
+        front: this.front.info(),
         bays: this.bays.map((b) => b.info()),
         underground: { count: this.underground.people.length, playing: this.underground.playing },
         rooms,
@@ -154,6 +159,7 @@ export class Hall {
     m.link = null
     m.desk?.update()
     m.bay?.sync()
+    m.front?.sync()
     if (this.underground.find(m)) this.underground.sync()
     this.lobby()
   }
@@ -166,6 +172,8 @@ export class Hall {
     else link.send('table', null)
     if (m.bay) m.bay.sync()
     else link.send('bay', null)
+    if (m.front) m.front.sync()
+    else link.send('front', null)
     if (this.underground.find(m)) this.underground.sync()
     else link.send('expedition', null)
     this.lobby()
@@ -175,6 +183,7 @@ export class Hall {
     const m = this.session(link)
     if (!m || (m.link && m.link !== link)) return
     m.link = null
+    m.front?.leave(m)
     m.bay?.leave(m)
     this.underground.leave(m)
     this.leave(m)
@@ -193,6 +202,7 @@ export class Hall {
     m.link?.send('banned', until)
     m.account.bannedUntil = until
     m.link = null
+    m.front?.leave(m)
     m.bay?.leave(m)
     this.underground.leave(m)
     this.leave(m)
@@ -267,6 +277,7 @@ export class Hall {
     const m = this.session(link)
     if (!m || m.link !== link) return
     if (m.account.bannedUntil) return
+    if (a?.type === 'frontInput') return m.front?.input(m, a)
     if (a?.type === 'events') return this.eventList(m, link)
     if (a?.type === 'saveEvent' || a?.type === 'claim' || a?.type === 'redeem' || a?.type === 'checkin')
       return this.eventWrite(m, link, a)
@@ -357,15 +368,21 @@ export class Hall {
       if (a.type === 'depart') return u.leave(m)
       if (a.type === 'bayStart') return await m.bay?.start(m)
       if (a.type === 'bayLeave') return m.bay?.leave(m)
-      if (a.type === 'join' || a.type === 'underground' || a.type === 'bayJoin') {
-        requireRule(!m.bay && !u.find(m) && !d, '请先离开当前房间')
+      if (a.type === 'frontLeave') return m.front?.leave(m)
+      if (a.type === 'frontVote') return await m.front?.start(m)
+      if (a.type === 'ballot') return m.front?.vote(m, a.map, a.poll)
+      if (a.type === 'deploy') return m.front?.deploy(m, a.kit, a.match)
+      if (a.type === 'join' || a.type === 'underground' || a.type === 'bayJoin' || a.type === 'frontJoin') {
+        requireRule(!m.front && !m.bay && !u.find(m) && !d, '请先离开当前房间')
         requireRule(
-          !this.bays.some((b) => b.pending.has(m.id)) &&
+          !this.front.pending.has(m.id) &&
+            !this.bays.some((b) => b.pending.has(m.id)) &&
             !u.pending.has(m.id) &&
             !this.desks.some((t) => t.pending?.players.some((p) => p.uid === m.id)),
           '上局正在结算，请稍后入座',
         )
       }
+      if (a.type === 'frontJoin') return await this.front.join(m)
       if (a.type === 'bayJoin') {
         const bay = this.bays[a.id - 1]
         requireRule(Number.isInteger(a.id) && bay, '请选择海湾房间')
@@ -451,6 +468,7 @@ export class Hall {
         await Promise.all([this.refresh(m), other && this.refresh(other)])
         m.desk?.update()
         m.bay?.sync()
+        m.front?.sync()
         if (u.find(m)) u.sync()
         this.lobby()
       }
@@ -547,6 +565,7 @@ export class Hall {
     )
   }
   shutdown() {
+    this.front.shutdown()
     this.bays.forEach((b) => b.shutdown())
     this.underground.shutdown()
     for (const d of this.desks) clearTimeout(d.timer)

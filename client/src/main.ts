@@ -3,6 +3,8 @@ import './aero.css'
 import { Activities } from './events.ts'
 import { BATTLE_AT, type EventStatus, type EventBoard } from '../../shared/src/events.ts'
 import { battleLanding, shake } from './battle.ts'
+import type { FrontState } from '../../shared/src/front.ts'
+import type { FrontWorld } from './front-world.ts'
 import { adminView, adminDialog, modFields, submitModeration, chinaTime } from './admin.ts'
 import type { Dashboard } from '../../shared/src/protocol.ts'
 import { SocialPanel } from './social.ts'
@@ -63,6 +65,10 @@ let session: Session | null = null,
   lobby: Lobby | null = null,
   table: Table | null = null
 let expedition: Expedition | null = null
+let front: FrontState | null = null,
+  frontWorld: FrontWorld | undefined,
+  frontFrame: number[] = [],
+  loadingFront = false
 let bay: BayState | null = null,
   coast: Seaside | undefined,
   bayFrame: number[] = [],
@@ -95,6 +101,7 @@ function suspend(until: string) {
   me = null
   lobby = null
   table = null
+  front = null
   bay = null
   expedition = null
   practice = null
@@ -124,6 +131,9 @@ function modal(content: string) {
   dialog.showModal()
 }
 function tick() {
+  const clock = document.getElementById('ballotTime')
+  if (front && clock)
+    clock.textContent = Math.max(0, Math.ceil((front.until - activities.now()) / 1000)) + ' 秒'
   if (page === 'Events' && online && me) activities.tick()
   if (
     mode === 'menu' &&
@@ -159,16 +169,47 @@ function draw() {
   }
   social.sync(
     session && lobby ? me : null,
-    bay ? 'hide-' + bay.id : table ? 'table-' + table.id : expedition ? 'horror' : 'lobby',
-    bay?.match || expedition?.match
+    front ? 'battle' : bay ? 'hide-' + bay.id : table ? 'table-' + table.id : expedition ? 'horror' : 'lobby',
+    front?.match || bay?.match || expedition?.match
       ? 'game'
       : page === 'House' && mode === 'menu' && !table
         ? 'menu'
         : 'panel',
   )
-  if (shop && (!session || !me || page !== 'Store' || bay?.match || expedition?.match)) {
+  if (shop && (!session || !me || page !== 'Store' || front?.match || bay?.match || expedition?.match)) {
     shop.dispose()
     shop = undefined
+  }
+  if (session && me && front?.match) {
+    if (frontWorld) {
+      frontWorld.sync(front)
+      return
+    }
+    if (!loadingFront) {
+      loadingFront = true
+      app.innerHTML = '<main class="loading3d">正在准备战场…</main>'
+      import('./front-world.ts')
+        .then(({ FrontWorld }) => {
+          if (!me || !session || !front?.match) return
+          frontWorld = new FrontWorld(app, me, front, act)
+          if (frontFrame.length) frontWorld.frame(frontFrame)
+        })
+        .catch(() => {
+          if (front?.match)
+            app.innerHTML =
+              '<main class="loading3d">载入失败，请检查浏览器 3D 支持 ' +
+              button('reload', '重新载入', 'primary') +
+              button('frontLeave', '离开', 'soft') +
+              '</main>'
+        })
+        .finally(() => (loadingFront = false))
+    }
+    return
+  }
+  if (frontWorld) {
+    frontWorld.dispose()
+    frontWorld = undefined
+    frontFrame = []
   }
   if (session && me && bay?.match) {
     if (coast) {
@@ -288,7 +329,7 @@ function draw() {
                 : mode === 'hide'
                   ? bays(me, lobby, bay)
                   : mode === 'battle'
-                    ? battleLanding()
+                    ? battleLanding(me, lobby, front)
                     : menu(lobby, activities.now())
             : panel(page, me, lobby, results, verified)
   if (page === 'Store') {
@@ -333,6 +374,7 @@ function remember(r: Room) {
       roomId: r.roomId,
       tableId: table?.id,
       underground: expedition?.match,
+      front: front?.match,
       bay: bay?.id,
       sessionId: r.sessionId,
       token: r.reconnectionToken,
@@ -431,6 +473,7 @@ async function connect() {
         (first ||
           (page === 'House' &&
             !expedition?.match &&
+            !front?.match &&
             !bay?.match &&
             !table &&
             !document.activeElement?.closest('#video')) ||
@@ -450,6 +493,23 @@ async function connect() {
       table = v
       remember(r!)
       if (me && lobby && page === 'House') scheduleDraw()
+    })
+    r.onMessage('front', (v: FrontState | null) => {
+      if (epoch !== generation) return
+      if (front?.match !== v?.match) frontFrame = []
+      if (v) {
+        activities.sync(v.now)
+        mode = 'battle'
+        if (v.phase !== 'wait') page = 'House'
+      }
+      front = v
+      remember(r!)
+      if (me && lobby) scheduleDraw()
+    })
+    r.onMessage('frontFrame', (data: number[]) => {
+      if (epoch !== generation || !front?.match) return
+      frontFrame = data
+      frontWorld?.frame(data)
     })
     r.onMessage('bay', (v: BayState | null) => {
       if (epoch !== generation) return
@@ -564,6 +624,8 @@ async function logout() {
   me = null
   lobby = null
   table = null
+  front = null
+  frontFrame = []
   bay = null
   bayFrame = []
   expedition = null
@@ -769,6 +831,23 @@ document.addEventListener('click', async (e) => {
   }
   tap()
   switch (a) {
+    case 'frontJoin':
+      if (!document.createElement('canvas').getContext('webgl2')) return notice('请开启硬件加速后再进入战场')
+      act({ type: 'frontJoin' })
+      break
+    case 'frontVote':
+      act({ type: a })
+      break
+    case 'frontLeave':
+      if (front?.phase !== 'fight' || confirm('本局未结束，离开将计为退出。确定离开吗？'))
+        act({ type: 'frontLeave' })
+      break
+    case 'ballot':
+      if (front?.poll) act({ type: 'ballot', map: n, poll: front.poll })
+      break
+    case 'deploy':
+      if (front?.match) act({ type: 'deploy', kit: n, match: front.match })
+      break
     case 'battle':
       shake(el)
       if (activities.now() < BATTLE_AT) notice('多人战场将于北京时间 2027 年 1 月 1 日 08:00 开启')
@@ -882,7 +961,7 @@ document.addEventListener('click', async (e) => {
       break
     case 'page':
       if (toast.textContent?.startsWith('多人战场将于')) toast.hidden = true
-      if (v === 'House' && !table) mode = bay ? 'hide' : expedition ? 'horror' : 'menu'
+      if (v === 'House' && !table) mode = front ? 'battle' : bay ? 'hide' : expedition ? 'horror' : 'menu'
       if (v === 'Admin') {
         if (!me?.admin) return
         act({ type: 'dashboard' })
