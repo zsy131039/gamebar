@@ -7,6 +7,7 @@ import {
   VOTE_MS,
   ROUND_MS,
   RADIUS,
+  deployment,
   maps,
   stats,
   tickets,
@@ -210,11 +211,7 @@ export class Front {
     requireRule(Number.isInteger(i) && side.units[i], '请选择本方可用装备')
     const k = side.units[i].kind
     const index = this.players.filter((q) => q.team === p.team).indexOf(p)
-    const offset = [0, -2, 2, -4, 4][index]
-    const horizontal = this.field.key === 'volga' || this.field.key === 'midway'
-    p.x = side.base.x + (horizontal ? 0 : offset)
-    p.z = side.base.z + (horizontal ? offset : 0)
-    if (this.field.key === 'omaha' && naval(k)) p.z = 3
+    Object.assign(p, deployment(this.field, side.base, k, index))
     p.yaw = Math.atan2(this.field.objective.x - p.x, this.field.objective.z - p.z)
     p.hp = 100
     p.kit = i

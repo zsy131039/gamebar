@@ -3,44 +3,45 @@ import assert from 'node:assert/strict'
 import { Hall } from '../server/src/hall.ts'
 import { Store } from '../server/src/store.ts'
 import { localDb } from './local-db.ts'
-import { maps, tickets, free, distance, naval, RADIUS } from '../shared/src/front.ts'
+import { maps, tickets, free, distance, naval, RADIUS, CAP, deployment } from '../shared/src/front.ts'
 import { BATTLE_AT } from '../shared/src/events.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-test('五场地图均能从两侧抵达目标，舰艇可抵岸', () => {
+test('五张地图两方全部席位均能抵达目标，舰艇可抵岸', () => {
   for (const f of maps) {
     assert(tickets(f).every((t) => t >= 70))
     for (const faction of f.forces)
-      for (const { kind } of faction.units) {
-        const coast = naval(kind) && f.key === 'omaha'
-        const start = { ...faction.base }
-        if (coast) start.z = 3
-        assert(free(f, kind, start.x, start.z))
-        const queue = [start],
-          seen = new Set<string>()
-        let arrived = false
-        for (const p of queue) {
-          if (coast ? p.z >= 5 : distance(p, f.objective) < RADIUS) {
-            arrived = true
-            break
-          }
-          for (const [dx, dz] of [
-            [-1, 0],
-            [1, 0],
-            [0, -1],
-            [0, 1],
-          ]) {
-            const x = p.x + dx,
-              z = p.z + dz,
-              key = x + ',' + z
-            if (!seen.has(key) && free(f, kind, x, z)) {
-              seen.add(key)
-              queue.push({ x, z })
+      for (const { kind } of faction.units)
+        for (let i = 0; i < CAP / 2; i++) {
+          const coast = naval(kind) && f.key === 'omaha'
+          const start = deployment(f, faction.base, kind, i)
+          const label = [f.name, faction.name, kind, i + 1].join(' ')
+          assert(free(f, kind, start.x, start.z), label)
+          const queue = [start],
+            seen = new Set<string>()
+          let arrived = false
+          for (const p of queue) {
+            if (coast ? p.z >= 5 : distance(p, f.objective) < RADIUS) {
+              arrived = true
+              break
+            }
+            for (const [dx, dz] of [
+              [-1, 0],
+              [1, 0],
+              [0, -1],
+              [0, 1],
+            ]) {
+              const x = p.x + dx,
+                z = p.z + dz,
+                key = x + ',' + z
+              if (!seen.has(key) && free(f, kind, x, z)) {
+                seen.add(key)
+                queue.push({ x, z })
+              }
             }
           }
+          assert(arrived, label)
         }
-        assert(arrived, f.name + kind)
-      }
   }
 })
 

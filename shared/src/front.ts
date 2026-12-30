@@ -138,7 +138,7 @@ export const maps: Theater[] = [
         [36, 26, 4, 5],
         [14, 28, 3, 3],
       ),
-      ...block('wall', [22, 9, 5, 1], [23, 21, 4, 1], [6, 19, 4, 1], [36, 19, 3, 1]),
+      ...block('wall', [22, 9, 5, 1], [23, 21, 4, 1], [6, 19, 4, 1], [35, 19, 3, 1]),
     ],
   },
   {
@@ -280,6 +280,14 @@ export function tickets(map: Theater): [number, number] {
   const [a, b] = map.forces.map((f) => f.size),
     base = Math.min(a, b)
   return [Math.round(70 * Math.sqrt(a / base)), Math.round(70 * Math.sqrt(b / base))]
+}
+export function deployment(m: Theater, base: Point, k: Kind, index: number): Point {
+  const offset = [0, -2, 2, -4, 4][index]
+  const horizontal = m.key === 'volga' || m.key === 'midway'
+  return {
+    x: base.x + (horizontal ? 0 : offset),
+    z: m.key === 'omaha' && naval(k) ? 3 : base.z + (horizontal ? offset : 0),
+  }
 }
 export function ground(m: Theater, x: number, z: number) {
   if ((m.key === 'volga' && x >= 40.5) || (m.key === 'canal' && z >= 29)) return 'water'
