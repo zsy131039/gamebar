@@ -19,7 +19,7 @@ function release(root: T.Object3D) {
   resources.forEach((r) => r.dispose())
 }
 
-// 按服装编号生成曲面版型，头饰和耳机保留原有 GLB 并绑定至新头部。
+// 身体、衣料和配饰共享同一套动作，换装时释放网格及其纹理。
 export class Figure extends T.Group {
   private inks = new Set<T.MeshBasicMaterial>()
   shade(intensity: number) {

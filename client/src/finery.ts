@@ -248,15 +248,6 @@ export function accessories(face: T.Group, body: T.Group, look: Look, lite: bool
     for (const s of [-1, 1]) {
       trim.line(
         [
-          [s * 0.075, 1.17, 0.08],
-          [s * 0.119, 1.141, 0.084],
-          [s * 0.147, 1.135, 0.084],
-        ],
-        0.008,
-        ornament,
-      )
-      trim.line(
-        [
           [s * 0.028, 0.847, 0.142],
           [s * 0.083, 0.811, 0.13],
           [s * 0.134, 0.833, 0.091],
@@ -278,27 +269,7 @@ export function accessories(face: T.Group, body: T.Group, look: Look, lite: bool
         )
     }
     if (!w.scarf) {
-      if (blue) {
-        trim.line(
-          [
-            [-0.098, 1.169, 0.09],
-            [-0.024, 1.066, 0.129],
-            [0.103, 0.949, 0.09],
-          ],
-          0.012,
-          ornament,
-        )
-        for (let i = 0; i < 3; i++)
-          trim.line(
-            [
-              [0.045, 0.99 - i * 0.04, 0.12],
-              [0.07, 1 - i * 0.04, 0.107],
-              [0.084, 0.99 - i * 0.04, 0.094],
-            ],
-            0.004,
-            gold,
-          )
-      } else {
+      if (!blue) {
         for (const s of [-1, 1]) {
           trim.bead(
             [s * 0.045, 1.096, 0.13],
@@ -337,17 +308,6 @@ export function accessories(face: T.Group, body: T.Group, look: Look, lite: bool
         trim.bead([s * 0.046, 1.05, z + 0.015], [0.006, 0.013, 0.006], gold)
       }
       hangs.push(charm(body, [0, 1.124, z + 0.024], 0.051, 1, lite, '#aee3e4'))
-    } else {
-      trim.line(
-        [
-          [-0.109, 1.102, z * 0.74],
-          [-0.061, 1.09, z + 0.01],
-          [-0.025, 1.105, z + 0.015],
-        ],
-        0.0045,
-        pearl,
-      )
-      trim.star([-0.065, 1.043, z + 0.006], 0.024, pearl)
     }
   }
   trim.flush(body)

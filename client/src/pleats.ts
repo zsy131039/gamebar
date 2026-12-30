@@ -16,6 +16,19 @@ export function pleats(
     speed = bend.slice(),
     light = new T.Vector3()
   let then = 0
+  // 有的版型直接用环形索引，有的为 UV 展开复制了首列。只合并原本重合的边。
+  const weld: number[] = []
+  if (!back) {
+    for (let j = 0; j <= rows; j++) {
+      const i = j * (sectors + 1),
+        k = i + sectors
+      if (
+        Math.hypot(base.getX(k) - base.getX(i), base.getY(k) - base.getY(i), base.getZ(k) - base.getZ(i)) <
+        1e-6
+      )
+        weld.push(i)
+    }
+  }
   const bounds = new T.Sphere(new T.Vector3(0, 0.7, 0), 1.3)
   mesh.boundingSphere = bounds
   return (time: number, swing: number) => {
@@ -42,7 +55,9 @@ export function pleats(
     }
     for (let j = 1; j <= rows; j++) {
       const v = j / rows,
-        off = cloth.offsets[Math.round(v * 5)]
+        k = Math.min(4, Math.floor(v * 5)),
+        offX = T.MathUtils.lerp(cloth.offsets[k].x, cloth.offsets[k + 1].x, v * 5 - k),
+        offZ = T.MathUtils.lerp(cloth.offsets[k].y, cloth.offsets[k + 1].y, v * 5 - k)
       for (let i = 0; i <= sectors; i++) {
         const at = j * (sectors + 1) + i
         const x = base.getX(at),
@@ -50,8 +65,8 @@ export function pleats(
         let y = base.getY(at)
         light.set(x, 0, z).normalize()
         const flex = v * v * (back ? 0.95 : 0.38)
-        let px = x + off.x * flex + light.x * bend[i] * v
-        let pz = z + off.y * flex + light.z * bend[i] * v
+        let px = x + offX * flex + light.x * bend[i] * v
+        let pz = z + offZ * flex + light.z * bend[i] * v
         if (back) pz = Math.min(-0.044, pz)
         else {
           // 前后裙片都和同侧的大腿、小腿保持间距，避免走动时穿出衣料。
@@ -65,16 +80,25 @@ export function pleats(
           const dx = px - side * (0.084 + h * 0.115)
           const reach = Math.sqrt(Math.max(0, 0.114 ** 2 - dx * dx))
           if (reach > 0) pz = z > 0 ? Math.max(pz, legZ + reach) : Math.min(pz, legZ - reach)
-          if (y > 0.665) {
-            px = T.MathUtils.lerp(px, x, 1 - v)
-            pz = T.MathUtils.lerp(pz, z, 1 - v)
-          }
+          const pin = T.MathUtils.smoothstep(y, 0.53, 0.837)
+          px = T.MathUtils.lerp(px, x, pin)
+          pz = T.MathUtils.lerp(pz, z, pin)
         }
         y += flex * (Math.abs(bend[i]) * 0.54 + Math.abs(swing) * 0.021)
         pos.setXYZ(at, px, y, pz)
       }
     }
     pos.needsUpdate = true
+    for (const i of weld) {
+      pos.setXYZ(i + sectors, pos.getX(i), pos.getY(i), pos.getZ(i))
+    }
     mesh.computeVertexNormals()
+    const ns = mesh.attributes.normal
+    for (const i of weld) {
+      const q = i + sectors
+      light.set(ns.getX(i) + ns.getX(q), ns.getY(i) + ns.getY(q), ns.getZ(i) + ns.getZ(q)).normalize()
+      ns.setXYZ(i, light.x, light.y, light.z)
+      ns.setXYZ(q, light.x, light.y, light.z)
+    }
   }
 }

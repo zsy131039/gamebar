@@ -1,6 +1,10 @@
+import { runner } from './runner.ts'
+import { brocade } from './brocade.ts'
 import { accessories } from './finery.ts'
 import { pleats } from './pleats.ts'
-import { flexible, sportShorts } from './tailor.ts'
+import { blouse } from './blouse.ts'
+import { trousers as makePants, isShorts } from './trousers.ts'
+import { flexible } from './tailor.ts'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -10,10 +14,7 @@ import { anime } from './anime.ts'
 import type { Miniature } from './miniature.ts'
 import type { Look } from '../../shared/src/protocol.ts'
 
-const gold = '#f6bc62',
-  ivory = '#fff7df',
-  skin = '#fff0ea',
-  dark = '#282740'
+const skin = '#ffebdf'
 const tops: Record<string, string> = {
   '08': '#ff9842',
   '11': '#c94758',
@@ -93,9 +94,9 @@ function mantle(rig: T.Group, cloth: Fabric, id: number, lite: boolean, back: bo
     sectors = lite ? 48 : 100,
     verts = [],
     colors = [],
+    tex = [],
     indices = []
-  const tint = new T.Color(suits[id]),
-    hem = new T.Color(id > 4 ? '#b1edee' : gold)
+  const tint = new T.Color('#ffffff')
   for (let j = 0; j <= layers; j++)
     for (let i = 0; i <= sectors; i++) {
       const v = j / layers,
@@ -107,36 +108,27 @@ function mantle(rig: T.Group, cloth: Fabric, id: number, lite: boolean, back: bo
       const fold = 1 + (id === 2 ? 0.073 : 0.044) * Math.cos(angle * (id === 3 ? 18 : 14)) * v
       const flare = (id <= 3 ? 0.25 : 0.16) * v
       const y = back
-        ? 1.183 - v * (id === 1 ? 0.52 : 0.82)
+        ? 1.202 - v * (id === 1 ? 0.52 : 0.82) - 0.045 * Math.sin(angle) ** 2 * (1 - v) ** 4
         : 0.849 - v * (id < 3 ? 0.54 : id < 5 ? 0.625 : 0.577)
       const edge = id <= 2 ? 0.038 * Math.cos(angle * 10) * v ** 5 : 0
       verts.push(
         Math.sin(angle) *
-          (back ? 0.181 + 0.162 * v : 0.165 + flare * 0.76 + 0.042 * Math.sin(v * Math.PI)) *
+          (back
+            ? 0.09 + 0.061 * T.MathUtils.smoothstep(v, 0, 0.16) + 0.188 * v
+            : 0.165 + flare * 0.76 + 0.042 * Math.sin(v * Math.PI)) *
           fold,
         y + edge,
         Math.cos(angle) *
-          (back ? 0.116 + 0.206 * v : 0.131 + flare * 0.84 + 0.042 * Math.sin(v * Math.PI)) *
+          (back
+            ? 0.056 + 0.052 * T.MathUtils.smoothstep(v, 0, 0.16) + 0.206 * v
+            : 0.131 + flare * 0.84 + 0.042 * Math.sin(v * Math.PI)) *
           fold -
-          (back ? 0.046 : 0),
+          (back ? 0.003 + 0.047 * T.MathUtils.smoothstep(v, 0, 0.16) : 0),
       )
-      const col = tint
-        .clone()
-        .lerp(new T.Color(id > 4 ? '#8ee4dc' : '#b2aff5'), v * v * 0.58)
-        .multiplyScalar(0.87 + 0.13 * Math.cos(angle * 14))
-      const star =
-        j === layers - (lite ? 3 : 5) ||
-        (id === 2 && j > layers * 0.4 && (i + j) % 10 === 0) ||
-        (j > layers * 0.52 && j < layers - 3 && (i * 7 + j * 41 + id * 3) % 137 === 3)
-      colors.push(
-        ...(star ||
-        j === layers ||
-        (j === layers - 2 && i % 4 === 0) ||
-        ((i === 0 || i === sectors) && id === 4 && v > 0.5)
-          ? hem
-          : col
-        ).toArray(),
-      )
+      const lit = 0.94 + 0.06 * Math.cos(angle * (id === 3 ? 18 : 14))
+      const col = tint.clone().multiplyScalar(lit)
+      colors.push(...col.toArray())
+      tex.push(u, v)
       if (i && j) {
         const a = j * (sectors + 1) + i
         indices.push(a - 1, a - sectors - 2, a, a, a - sectors - 2, a - sectors - 1)
@@ -145,10 +137,19 @@ function mantle(rig: T.Group, cloth: Fabric, id: number, lite: boolean, back: bo
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(tex, 2))
   geo.setIndex(indices)
   geo.computeVertexNormals()
   rig.add(
-    new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.57, side: T.DoubleSide })),
+    new T.Mesh(
+      geo,
+      new T.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.69,
+        map: brocade(id, back, lite, suits[id]),
+        side: T.DoubleSide,
+      }),
+    ),
   )
   return pleats(geo, cloth, sectors, layers, back, id === 4)
 }
@@ -163,8 +164,7 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
 
   const color = suits[suit] || tops[top] || '#fffdf9',
     trousers = bottoms[pants] || '#fafafe'
-  const padded = ['13', '30'].includes(top),
-    zip = padded || ['14', '31'].includes(top)
+  const padded = ['13', '30'].includes(top)
   const basic = !suit && !top,
     short = basic || ['08', '37'].includes(top)
   const wide = ['30', '31', '32', '37'].includes(top)
@@ -181,12 +181,16 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
   if (!fitted?.upper)
     chest.form(
       [
-        [0.822, 0.128, 0.085],
-        [0.919, waist, 0.076],
-        [1.035, 0.121, 0.085],
-        [1.117, 0.135, 0.085],
-        [1.17, 0.127, 0.066],
-        [1.19, 0.096, 0.058],
+        ...(basic
+          ? ([
+              [0.822, 0.128, 0.085],
+              [0.919, waist, 0.076],
+              [1.035, 0.121, 0.085],
+              [1.117, 0.135, 0.085],
+              [1.17, 0.127, 0.066],
+              [1.19, 0.096, 0.058],
+            ] as Ring[])
+          : [[1.185, 0.052, 0.05] as Ring]),
         [1.206, 0.049, 0.049],
         [1.27, 0.048, 0.048],
         [1.305, 0.055, 0.054],
@@ -249,126 +253,6 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
         ],
         '#f2eef0',
       )
-  } else if (!basic) {
-    const r = 0.158 + extra
-    const seam = suit ? 0 : 0.004
-    chest.form(
-      [
-        [0.794, 0.161 + extra + seam, 0.122 + extra + seam],
-        [0.824, r + seam, 0.124 + extra + seam],
-        [0.88, r - 0.01 + seam * 0.62, 0.119 + extra + seam * 0.73],
-        [0.944, r - 0.025, 0.107 + extra],
-        [1.07, r, 0.12 + extra],
-        [1.126, r - 0.001, 0.112 + extra],
-        [1.153, r - 0.008, 0.101 + extra * 0.8],
-        [1.174, r - 0.023, 0.086 + extra * 0.5],
-        [1.19, 0.101, 0.077],
-        [1.205, 0.057, 0.055],
-      ],
-      color,
-      (p, a) => {
-        const fold = Math.sin(10 * a + 25 * p.y) * 0.0035 * (1 - T.MathUtils.smoothstep(p.y, 0.83, 1.09))
-        p.z += Math.cos(a) * fold
-        p.x += Math.sin(a) * fold
-      },
-    )
-    if (!suit) {
-      chest.form(
-        [
-          [0.793, r + 0.009, 0.125 + extra],
-          [0.801, r + 0.011, 0.127 + extra],
-          [0.816, r + 0.009, 0.126 + extra],
-        ],
-        new T.Color(color).multiplyScalar(0.8).getStyle(),
-      )
-      chest.form(
-        [
-          [0.798, r + 0.011, 0.127 + extra],
-          [0.802, r + 0.012, 0.128 + extra],
-        ],
-        ivory,
-      )
-    }
-    if (padded)
-      for (let i = 0; i < 4; i++) {
-        const y = 0.822 + i * 0.087,
-          w = r + (i === 1 ? -0.016 : 0),
-          d = 0.11 + extra
-        chest.form(
-          [
-            [y, w - 0.009, d],
-            [y + 0.016, w + 0.003, d + 0.009],
-            [y + 0.058, w + 0.008, d + 0.012],
-            [y + 0.091, w - 0.011, d],
-          ],
-          color,
-        )
-      }
-    chest.form(
-      [
-        [1.166, 0.109, 0.09],
-        [1.199, 0.09, 0.079],
-        [1.206, 0.051, 0.05],
-      ],
-      zip ? dark : ivory,
-    )
-    if (zip) {
-      for (let j = 0; j < 14; j++)
-        chest.box(
-          0.003 * (j % 2 ? 1 : -1),
-          0.847 + j * 0.019,
-          0.132 + extra,
-          0.009,
-          0.004,
-          0.005,
-          ivory,
-          0.001,
-        )
-      chest.box(0, 0.996, 0.123 + extra, 0.012, 0.352, 0.011, dark, 0.004)
-      chest.box(0, 1.135, 0.132 + extra, 0.019, 0.041, 0.01, gold, 0.004)
-      for (const s of [-1, 1])
-        chest.box(0.094 * s, 0.89, 0.094 + extra, 0.012, 0.091, 0.013, ivory, 0.005, -s * 0.62)
-    } else if (suit) {
-      for (const s of [-1, 1])
-        chest.box(
-          0.047 * s,
-          1.094,
-          0.107,
-          0.035,
-          0.203,
-          0.019,
-          suit < 4 ? ivory : '#a5f5f8',
-          0.006,
-          -s * 0.57,
-        )
-      chest.form(
-        [
-          [0.815, 0.173, 0.136],
-          [0.847, 0.166, 0.134],
-          [0.874, 0.159, 0.128],
-        ],
-        dark,
-      )
-      chest.box(0, 0.846, 0.135, 0.049, 0.048, 0.012, gold)
-      chest.box(0, 0.846, 0.145, 0.022, 0.022, 0.008, suit < 4 ? '#6ecdf6' : '#d7ecdd', 0.003, 0.785)
-      for (const side of [-1, 1]) {
-        for (let i = 0; i < 3; i++)
-          chest.box(
-            side * (0.043 + i * 0.021),
-            0.85 + i * 0.002,
-            0.132 - i * 0.008,
-            0.009,
-            0.009,
-            0.007,
-            gold,
-            0.001,
-            0.785,
-          )
-        chest.box(0.057 * side, 1.1, 0.121, 0.007, 0.179, 0.008, gold, 0.002, -side * 0.57)
-      }
-    } else
-      for (let n = 0; n < 3; n++)
-        chest.box(0.064, 1.074, 0.112 + extra, 0.011, 0.062, 0.012, ivory, 0.005, (n * Math.PI) / 3)
   }
   if (suit) {
     panels.push(mantle(body, cloth, suit, lite, false))
@@ -376,18 +260,23 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
     // 沧澜长袍两侧的透明纱带。高画质下对后面的衣料折射。
     if (suit >= 5)
       for (const s of [-1, 1]) {
-        const ribbon = new T.PlaneGeometry(0.062, 0.54, 4, 12)
+        const ribbon = new T.PlaneGeometry(0.062, 0.54, 4, 24)
         const attr = ribbon.attributes.position
         const dye = []
         for (let i = 0; i < attr.count; i++) {
           const y = attr.getY(i),
             x = attr.getX(i),
-            t = 0.5 - y / 0.54
+            t = 0.5 - y / 0.54,
+            px = s * (0.069 + t * 0.071) + x
           attr.setXYZ(
             i,
-            s * (0.069 + t * 0.071) + x,
+            px,
             0.535 + y,
-            0.155 + t * 0.131 + 0.039 * Math.sin(t * Math.PI) + 0.017 * Math.cos(29 * x),
+            T.MathUtils.lerp(
+              0.143 * Math.sqrt(1 - (px / 0.19) ** 2),
+              0.15 + t * 0.124 + 0.039 * Math.sin(t * Math.PI) + 0.014 * Math.cos(29 * x),
+              T.MathUtils.smoothstep(t, 0, 0.18),
+            ),
           )
           if (Math.abs(x) > 0.028) dye.push(0.93, 0.68, 0.28)
           else dye.push(0.29, 0.84, 0.94)
@@ -418,7 +307,7 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
     for (const s of [-1, 1]) {
       const tail = new Parts(lite),
         h = s < 0 ? 0.318 : 0.229
-      const edge = 0.165 + extra
+      const edge = 0.151 + extra * 0.82
       const ribbon = new T.PlaneGeometry(0.083, h, 8, 24)
       const rgb: number[] = [],
         pos = ribbon.attributes.position
@@ -430,7 +319,11 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
           i,
           a,
           1.166 - h * t,
-          edge + 0.014 * Math.sin(t * 5) + 0.006 * Math.cos(x * 154) + t * 0.034,
+          T.MathUtils.lerp(
+            0.135 * Math.sqrt(1 - (a / 0.15) ** 2),
+            edge + 0.014 * Math.sin(t * 5) + 0.006 * Math.cos(x * 154) + t * 0.034,
+            T.MathUtils.smoothstep(t, 0, 0.18),
+          ),
         )
         rgb.push(
           ...new T.Color(
@@ -466,38 +359,13 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
   }
   if (w.scarf || suit) {
     const brooch = jewel(w.scarf || w.suit!, lite)
-    brooch.position.z = w.scarf ? 0.185 + extra : 0.15
+    brooch.position.z = w.scarf ? 0.155 : suit >= 5 ? 0.128 : 0.146
     body.add(brooch)
   }
   if (chest.pieces.length) chest.finish(body, cloth, padded ? 0.03 : 0.021)
   const deform: (() => void)[] = []
-  const shorts = !pants || pants === '12' || pants === '34'
-  if (!shorts) {
-    const hips = new Parts(lite)
-    hips.form(
-      [
-        [0.691, 0.109, 0.088],
-        [0.706, 0.155, 0.097],
-        [0.743, 0.172, 0.114],
-        [0.785, 0.163, 0.114],
-        [0.846, 0.141, 0.101],
-        [0.856, 0.133, 0.089],
-      ],
-      trousers,
-      (p, a, j) => {
-        if (j < 4) p.z *= 1 + Math.sin(a) ** 2 * (0.66 - j * 0.13)
-      },
-    )
-    hips.form(
-      [
-        [0.826, 0.15, 0.108],
-        [0.856, 0.14, 0.101],
-        [0.857, 0.129, 0.088],
-      ],
-      pants ? dark : '#f0eef1',
-    )
-    hips.finish(root)
-  }
+  const shorts = isShorts(pants)
+  let shoeMesh: T.Mesh | undefined
   const joints: { side: number; arm: T.Group; leg: T.Group; hand: T.Group; shin: T.Group }[] = []
   for (const side of [-1, 1]) {
     const arm = new T.Group(),
@@ -505,7 +373,7 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
       hand = new T.Group(),
       shin = new T.Group()
     arm.rotation.z = side * 0.303
-    arm.position.set(side * ((girl ? 0.132 : 0.144) + extra * 0.51), 1.126, 0)
+    arm.position.set(side * ((girl ? 0.132 : 0.144) + (basic ? 0 : 0.014) + extra * 0.77), 1.126, 0)
     leg.position.set(side * 0.084, 0.75, 0)
     leg.rotation.z = side * 0.115
     shin.position.y = -0.302
@@ -514,10 +382,7 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
     root.add(leg)
     arm.add(hand)
     leg.add(shin)
-    const upper = new Parts(lite),
-      lower = new Parts(lite)
-    const size = (girl ? 0.046 : 0.052) + (basic ? 0 : 0.017 + extra * 0.41)
-
+    const lower = new Parts(lite)
     if (!fitted?.upper) {
       if (short) {
         const r = girl ? 0.046 : 0.052
@@ -526,7 +391,10 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
             arm,
             hand,
             [
-              [-0.42, 0.027],
+              [-0.48, 0.017, 0.026],
+              [-0.462, 0.031, 0.041],
+              [-0.437, 0.033, 0.042],
+              [-0.411, 0.028, 0.029],
               [-0.398, 0.03],
               [-0.343, 0.034],
               [-0.304, r * 0.89],
@@ -537,98 +405,33 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
               [-0.18, r * 0.83],
               [-0.155, r * 0.89],
               [-0.096, r * 0.94],
-              [-0.044, r * 1.02],
-              [-0.014, r * 1.07],
-              [0.008, r * 1.08],
-              [0.028, r * 0.99],
-              [0.042, r * 0.81],
-              [0.054, r * 0.55],
-              [0.06, 0.003],
+              ...(basic
+                ? ([
+                    [-0.044, r * 1.02],
+                    [-0.014, r * 1.07],
+                    [0.008, r * 1.08],
+                    [0.028, r * 0.99],
+                    [0.042, r * 0.81],
+                    [0.054, r * 0.55],
+                    [0.06, 0.003],
+                  ] as Ring[])
+                : ([[-0.071, r * 0.89]] as Ring[])),
             ],
             lite,
           ),
         )
       }
-      if (!basic && short) {
-        upper.form(
-          [
-            [-0.113, size * 1.04],
-            [-0.074, size],
-            [-0.033, size * 1.07],
-            [0.006, size * 1.09],
-            [0.034, size * 0.93],
-            [0.053, size * 0.56],
-            [0.06, 0.002],
-          ],
-          color,
-        )
-        if (short)
-          upper.form(
-            [
-              [-0.116, size * 1.04],
-              [-0.099, size * 1.07],
-              [-0.096, size * 1.02],
-            ],
-            ivory,
-          )
-      }
-      const wrist = size * 0.69,
-        elbow = size * 0.85
-      if (!short) {
-        deform.push(
-          flexible(
-            arm,
-            hand,
-            [
-              [-0.399, wrist],
-              [-0.375, wrist * 1.08],
-              [-0.33, elbow * 1.08],
-              [-0.282, elbow * 1.16],
-              [-0.239, elbow * 1.08],
-              [-0.216, elbow * 0.99],
-              [-0.202, elbow * 1.04],
-              [-0.193, elbow],
-              [-0.178, elbow * 1.03],
-              [-0.156, size * 0.91],
-              [-0.089, size],
-              [-0.032, size * 1.07],
-              [0.008, size * 1.09],
-              [0.032, size * 0.969],
-              [0.05, size * 0.752],
-              [0.059, size * 0.49],
-              [0.063, 0.001],
-            ],
-            lite,
-            color,
-          ),
-        )
+      if (!short)
         lower.form(
           [
-            [-0.219, wrist],
-            [-0.207, wrist * 1.11],
-            [-0.178, wrist * 1.18],
+            [-0.282, 0.017, 0.026],
+            [-0.264, 0.031, 0.041],
+            [-0.239, 0.033, 0.042],
+            [-0.213, 0.028, 0.029],
+            [-0.192, 0.023],
           ],
-          suit ? gold : dark,
+          skin,
         )
-        if (suit)
-          lower.form(
-            [
-              [-0.173, wrist * 1.165],
-              [-0.168, wrist * 1.196],
-            ],
-            ivory,
-          )
-      }
-      lower.form(
-        [
-          [-0.282, 0.017, 0.026],
-          [-0.264, 0.031, 0.041],
-          [-0.239, 0.033, 0.042],
-          [-0.213, 0.028, 0.029],
-          [-0.192, 0.023],
-        ],
-        skin,
-      )
       for (let i = 0; i < 4; i++) {
         const z = (i - 1.5) * 0.018,
           len = 0.317 - 0.012 * Math.abs(1.6 - i)
@@ -651,18 +454,12 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
         ],
         skin,
       )
-      if (!basic && short) upper.finish(arm)
       lower.finish(hand)
     }
     joints.push({ side, arm, leg, hand, shin })
     if (fitted?.lower) continue
-    const thigh = new Parts(lite),
-      calf = new Parts(lite)
-    const baggy = ['21', '23', '24', '35'].includes(pants)
-    const knee = baggy ? 0.093 : 0.071
-
+    const calf = new Parts(lite)
     if (shorts) {
-      deform.push(sportShorts(root, leg, side, pants, suit ? suits[suit] : trousers, lite))
       deform.push(
         flexible(
           leg,
@@ -688,66 +485,7 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
           lite,
         ),
       )
-    } else {
-      const r = baggy ? 0.077 : 0.061
-      deform.push(
-        flexible(
-          leg,
-          shin,
-          [
-            [-0.665, 0.049],
-            [-0.625, 0.055],
-            [-0.585, r],
-            [-0.558, r * 1.11],
-            [-0.517, r * 1.15],
-            [-0.442, knee * 1.13],
-            [-0.399, knee * 1.15],
-            [-0.353, knee * 1.07],
-            [-0.319, knee * 1.03],
-            [-0.302, knee * 0.97],
-            [-0.291, knee * 1.012],
-            [-0.278, knee],
-            [-0.235, knee * 1.04],
-            [-0.163, 0.089, 0.093],
-            [-0.102, 0.094, 0.102],
-            [-0.052, 0.09, 0.107],
-            [0.004, 0.08, 0.095],
-            [0.039, 0.059, 0.066],
-            [0.063, 0.002],
-          ],
-          lite,
-          trousers,
-        ),
-      )
     }
-    if (pants && !shorts) {
-      thigh.box(
-        side * 0.014,
-        -0.063,
-        -0.101,
-        0.079,
-        0.064,
-        0.014,
-        new T.Color(trousers).multiplyScalar(0.82).getStyle(),
-        0.009,
-      )
-      thigh.box(side * 0.014, -0.039, -0.107, 0.075, 0.008, 0.008, ivory, 0.003)
-    }
-    if (pants === '23' || pants === '24') {
-      thigh.box(side * 0.088, -0.156, 0.004, 0.028, 0.109, 0.135, dark)
-      thigh.box(
-        0.046 * side,
-        -0.145,
-        0.08,
-        0.022,
-        0.097,
-        0.014,
-        pants === '23' ? gold : '#90a9b9',
-        0.006,
-        -0.28,
-      )
-    }
-    const cuff = baggy ? 0.077 : 0.061
     if (shorts)
       calf.form(
         [
@@ -763,59 +501,39 @@ export function islandRig(look: Look, lite: boolean, cloth: Fabric, model?: Mini
         ],
         '#fffdfd',
       )
-    else
-      calf.form(
-        [
-          [-0.302, 0.059],
-          [-0.287, cuff],
-          [-0.257, cuff * 1.065],
-        ],
-        pants === '10' ? trousers : pants === '21' ? ivory : dark,
-      )
-    if (pants === '21')
-      for (let j = 0; j < 3; j++)
-        calf.box(0, -0.125, 0.108, 0.01, 0.077, 0.01, '#dfecff', 0.005, (j * Math.PI) / 3)
-    const blue = w.shoes === '22',
-      shoe = blue ? '#31559a' : '#fffdfc'
-    const foot = new Parts(lite)
-    foot.form(
-      [
-        [0, 0.058, 0.112, 0.048],
-        [0.018, 0.068, 0.128, 0.051],
-        [0.041, 0.067, 0.12, 0.049],
-        [0.059, 0.061, 0.097, 0.036],
-        [0.09, 0.057, 0.072, 0.012],
-        [0.116, 0.052, 0.055],
-        [0.12, 0.044, 0.046],
-      ],
-      shoe,
-    )
-    foot.form(
-      [
-        [0, 0.001],
-        [0.002, 0.066, 0.127, 0.051],
-        [0.019, 0.069, 0.13, 0.051],
-      ],
-      blue ? '#fff5d9' : '#e9eaf2',
-    )
-    for (let i = 0; i < 3; i++)
-      foot.box(0, 0.092 - i * 0.011, 0.079 + i * 0.018, 0.07, 0.009, 0.011, blue ? ivory : '#ebedf3', 0.004)
-    if (blue) foot.box(0.063 * side, 0.049, 0.044, 0.01, 0.014, 0.083, gold)
+    if (shorts)
+      for (const y of [-0.217, -0.206])
+        calf.form(
+          [
+            [y, 0.0605],
+            [y + 0.004, 0.0605],
+          ],
+          suit ? suits[suit] : pants === '34' ? '#416380' : '#d7dce9',
+        )
     const ankle = new T.Group()
     ankle.position.y = -0.444
     ankle.rotation.z = -side * 0.115
     ankle.rotation.y = side * 0.27
     shin.add(ankle)
-    foot.finish(ankle)
-    if (thigh.pieces.length) thigh.finish(leg, cloth, baggy ? 0.043 : 0.012)
-    calf.finish(shin)
+    if (shoeMesh) ankle.add(shoeMesh.clone())
+    else shoeMesh = runner(ankle, w.shoes === '22', lite)
+    if (calf.pieces.length) calf.finish(shin)
   }
+  if (!basic) deform.push(blouse(body, joints, top, suit, color, girl, lite, extra))
+  if (!fitted?.lower) deform.push(makePants(root, joints, pants, suit ? suits[suit] : trousers, lite))
   function pose(time: number, swing: number, pace: number) {
     fitted?.pose(time, swing, pace)
     ornaments(time, swing)
     for (const panel of panels) panel(time, swing)
     for (const { side, arm, leg, hand, shin } of joints) {
-      arm.rotation.set(-side * swing * 0.34, 0, side * (0.303 - pace * 0.15 + 0.019 * Math.sin(time * 2.4)))
+      arm.rotation.set(
+        -side * swing * 0.34,
+        0,
+        side *
+          ((suit && suit <= 3 ? 0.377 : 0.303) -
+            pace * (suit ? 0.035 : 0.108) +
+            0.019 * Math.sin(time * 2.4)),
+      )
       leg.rotation.x = side * swing * 0.38
       hand.rotation.x = -0.093 - 0.11 * pace
       shin.rotation.x = Math.max(0, -side * swing) * 0.43

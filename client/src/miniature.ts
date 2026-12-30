@@ -107,7 +107,7 @@ export async function miniature(look: Look, lite: boolean) {
   const path = wardrobeURL + look.model + (lite ? '/lite/' : '/')
   const w = look.wear
   // 穿搭共用一套关节。基础运动装保留原来的全身蒙皮。
-  const basic = !w?.suit && !w?.top && !w?.pants && w?.shoes !== '22'
+  const basic = !w?.suit && !w?.top && !w?.pants && !w?.shoes
   const [head, base] = await Promise.all([
     asset(path + 'portrait.glb'),
     basic ? asset(path + 'base.glb') : undefined,
