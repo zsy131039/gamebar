@@ -29,6 +29,7 @@ export function adminView(data: Dashboard | null, reports: boolean) {
     '<div class="mod-tabs">' +
     button('adminTab', '玩家列表 · ' + data.players.length, reports ? 'soft' : 'primary', 'users') +
     button('adminTab', '待处理举报 · ' + pending.length, reports ? 'primary' : 'soft', 'reports') +
+    button('page', icon('Gift') + '活动管理', 'soft', 'Events') +
     (reports
       ? ''
       : '<input id="mod-search" type="search" aria-label="查找玩家" placeholder="输入玩家名查找" maxlength="16">') +

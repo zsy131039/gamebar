@@ -1,5 +1,6 @@
 import type { Account, Action, Game, Person, Dashboard, Moderation } from '../../shared/src/protocol.ts'
 import { requireRule } from './games/board.ts'
+import type { EventBoard, EventWrite } from '../../shared/src/events.ts'
 export type Settlement = {
   id: string
   room: number
@@ -52,6 +53,48 @@ export class Store {
         a.amount ?? null,
         a.reason.trim(),
         a.report ?? null,
+      ])
+    ).rows[0].result
+  }
+  async events(id: string): Promise<EventBoard> {
+    return (await this.sql('select gamebar_private.event_board($1) data', [id])).rows[0].data
+  }
+  async eventAction(id: string, a: EventWrite): Promise<string> {
+    if (a.type === 'saveEvent') {
+      const d = a.draft
+      requireRule(
+        d &&
+          typeof d.title === 'string' &&
+          typeof d.description === 'string' &&
+          Number.isSafeInteger(d.points) &&
+          typeof d.enabled === 'boolean' &&
+          (d.capacity === null || Number.isSafeInteger(d.capacity)) &&
+          typeof d.starts === 'string' &&
+          Number.isFinite(Date.parse(d.starts)) &&
+          (d.ends === null || (typeof d.ends === 'string' && Number.isFinite(Date.parse(d.ends)))) &&
+          Array.isArray(d.items) &&
+          d.items.every((i) => typeof i === 'string') &&
+          Array.isArray(d.tasks) &&
+          d.tasks.every((t) => t && typeof t.label === 'string' && Number.isSafeInteger(t.goal)),
+        '请检查活动时间、奖品和任务',
+      )
+      await this.sql('select gamebar_private.save_event($1,$2)', [id, JSON.stringify(d)])
+      return d.kind === 'code' ? '兑换码已保存' : '活动已保存'
+    }
+    const redeem = a.type === 'redeem'
+    requireRule(
+      redeem
+        ? typeof a.code === 'string' && a.code.length <= 40
+        : typeof a.id === 'string' && Number.isSafeInteger(a.revision),
+      '请检查活动信息或兑换码',
+    )
+    return (
+      await this.sql('select gamebar_private.event_action($1,$2,$3,$4,$5) result', [
+        id,
+        a.type,
+        redeem ? null : a.id,
+        redeem ? a.code : null,
+        redeem ? null : a.revision,
       ])
     ).rows[0].result
   }

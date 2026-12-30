@@ -54,6 +54,8 @@ export type Dashboard = {
   }[]
 }
 export type Action =
+  | { type: 'events' | 'battleEntry' }
+  | import('./events.ts').EventWrite
   | { type: 'dashboard' }
   | Moderation
   | { type: 'roster' | 'messages' }
@@ -159,6 +161,7 @@ export type Account = Person &
     logs: { reason: string; delta: number; after: number }[]
   }
 export type Lobby = {
+  serverNow?: number
   bays?: import('./bay.ts').BayInfo[]
   underground?: { count: number; playing: boolean }
   rooms: Summary[]

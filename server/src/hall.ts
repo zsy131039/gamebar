@@ -18,6 +18,7 @@ import { Go } from './games/go.ts'
 import { Chess } from './games/chess.ts'
 import { Landlord } from './games/cards.ts'
 import { Store, friendly, type Settlement } from './store.ts'
+import { BATTLE_AT, type EventWrite } from '../../shared/src/events.ts'
 export { GRACE_SECONDS }
 const engines = { five: Five, go: Go, chess: Chess, cards: Landlord }
 type Link = { sessionId: string; send: (name: string, payload: unknown) => void }
@@ -131,6 +132,7 @@ export class Hall {
     for (const { account, link } of this.members.values()) {
       if (!link) continue
       const state: Lobby = {
+        serverNow: Date.now(),
         bays: this.bays.map((b) => b.info()),
         underground: { count: this.underground.people.length, playing: this.underground.playing },
         rooms,
@@ -215,10 +217,69 @@ export class Hall {
       m.link?.send('notice', '资料同步失败，请稍后刷新')
     }
   }
+  private attempts = new Map<string, number[]>()
+  private listing = new WeakMap<Link, { again: boolean }>()
+  private async eventList(m: Member, link: Link) {
+    const current = this.listing.get(link)
+    if (current) {
+      current.again = true
+      return
+    }
+    const job = { again: false }
+    this.listing.set(link, job)
+    try {
+      do {
+        job.again = false
+        const board = await this.store.events(m.id)
+        if (m.link === link && !job.again) link.send('events', board)
+      } while (job.again && m.link === link)
+    } catch (e) {
+      link.send('eventStatus', { op: 'events', ok: false, message: friendly(e) })
+    } finally {
+      this.listing.delete(link)
+    }
+  }
+  private async eventWrite(m: Member, link: Link, a: EventWrite) {
+    const send = (ok: boolean, message: string) => link.send('eventStatus', { op: a.type, ok, message })
+    if (m.busy) return send(false, '上一次操作还在处理，请稍等')
+    m.busy = true
+    try {
+      if (a.type === 'saveEvent') requireRule(m.account.admin, '没有管理权限')
+      if (a.type === 'redeem') {
+        const now = Date.now(),
+          recent = (this.attempts.get(m.id) || []).filter((t) => t > now - 60000)
+        requireRule(recent.length < 8, '兑换过于频繁，请稍后再试')
+        this.attempts.set(m.id, [...recent, now])
+      }
+      const message = await this.store.eventAction(m.id, a)
+      if (a.type === 'saveEvent') {
+        for (const other of this.members.values()) if (other !== m) other.link?.send('eventsChanged', true)
+      }
+      if (a.type === 'claim' || a.type === 'redeem') await this.refresh(m)
+      send(true, message)
+    } catch (e) {
+      send(false, friendly(e))
+    } finally {
+      m.busy = false
+    }
+  }
   async action(link: Link, a: Action) {
     const m = this.session(link)
     if (!m || m.link !== link) return
     if (m.account.bannedUntil) return
+    if (a?.type === 'events') return this.eventList(m, link)
+    if (a?.type === 'saveEvent' || a?.type === 'claim' || a?.type === 'redeem' || a?.type === 'checkin')
+      return this.eventWrite(m, link, a)
+    if (a?.type === 'battleEntry') {
+      try {
+        requireRule(Date.now() >= BATTLE_AT, '多人战场将于北京时间 2027 年 1 月 1 日 08:00 开启')
+        checkReputation('battle', await this.store.reputation(m.id))
+        if (m.link === link) link.send('battleReady', true)
+      } catch (e) {
+        link.send('notice', friendly(e))
+      }
+      return
+    }
     if (a?.type === 'say' && m.account.mutedUntil && Date.parse(m.account.mutedUntil) > Date.now()) {
       link.send(
         'notice',

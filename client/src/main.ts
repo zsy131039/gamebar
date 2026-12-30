@@ -1,5 +1,8 @@
 import './style.css'
 import './aero.css'
+import { Activities } from './events.ts'
+import { BATTLE_AT, type EventStatus, type EventBoard } from '../../shared/src/events.ts'
+import { battleLanding, shake } from './battle.ts'
 import { adminView, adminDialog, modFields, submitModeration, chinaTime } from './admin.ts'
 import type { Dashboard } from '../../shared/src/protocol.ts'
 import { SocialPanel } from './social.ts'
@@ -42,7 +45,8 @@ const auth = client?.auth
 let verified = false,
   authPending = false,
   mailUntil = 0
-type Mode = 'hide' | 'menu' | 'tables' | 'horror'
+type Mode = 'hide' | 'menu' | 'tables' | 'horror' | 'battle'
+const activities = new Activities()
 let mode: Mode = 'menu'
 function route(signed: boolean) {
   const path = signed ? root : loginPath
@@ -81,6 +85,7 @@ let dashboard: Dashboard | null = null,
   reportTab = false,
   bannedUntil: string | undefined
 function suspend(until: string) {
+  activities.reset()
   bannedUntil = until
   generation++
   sessionStorage.removeItem(slot)
@@ -119,6 +124,16 @@ function modal(content: string) {
   dialog.showModal()
 }
 function tick() {
+  if (page === 'Events' && online && me) activities.tick()
+  if (
+    mode === 'menu' &&
+    page === 'House' &&
+    online &&
+    me &&
+    activities.now() >= BATTLE_AT &&
+    document.querySelector('.battle.locked')
+  )
+    scheduleDraw()
   const t = document.getElementById('timer')
   if (t && table) {
     const left = Math.max(0, Math.ceil((table.until - Date.now() - skew) / 1000))
@@ -259,19 +274,23 @@ function draw() {
 
   const v = document.getElementById('view')!
   v.innerHTML =
-    page === 'Admin' && me.admin
-      ? adminView(dashboard, reportTab)
-      : table && page === 'House'
-        ? tableView(table, me, from, chosen)
-        : page === 'House'
-          ? mode === 'tables'
-            ? button('page', icon('ArrowLeft') + ' 主菜单', 'quiet', 'House') + hall(lobby)
-            : mode === 'horror'
-              ? briefing(me, lobby, expedition)
-              : mode === 'hide'
-                ? bays(me, lobby, bay)
-                : menu(lobby)
-          : panel(page, me, lobby, results, verified)
+    page === 'Events'
+      ? activities.view(me, act)
+      : page === 'Admin' && me.admin
+        ? adminView(dashboard, reportTab)
+        : table && page === 'House'
+          ? tableView(table, me, from, chosen)
+          : page === 'House'
+            ? mode === 'tables'
+              ? button('page', icon('ArrowLeft') + ' 主菜单', 'quiet', 'House') + hall(lobby)
+              : mode === 'horror'
+                ? briefing(me, lobby, expedition)
+                : mode === 'hide'
+                  ? bays(me, lobby, bay)
+                  : mode === 'battle'
+                    ? battleLanding()
+                    : menu(lobby, activities.now())
+            : panel(page, me, lobby, results, verified)
   if (page === 'Store') {
     shop ??= new Shop(me)
     shop.mount(v, me)
@@ -367,6 +386,23 @@ async function connect() {
     r.onMessage('banned', (until: string) => {
       if (epoch === generation) suspend(until)
     })
+    r.onMessage('events', (data: EventBoard) => {
+      if (epoch === generation && me) activities.receive(data, me)
+    })
+    r.onMessage('eventsChanged', () => {
+      if (epoch === generation && page === 'Events') activities.refresh()
+      else if (epoch === generation) activities.board = undefined
+    })
+    r.onMessage('eventStatus', (status: EventStatus) => {
+      if (epoch !== generation) return
+      activities.feedback(status, dialog, notice)
+      if (page === 'Events' && status.op === 'saveEvent' && status.ok) scheduleDraw()
+    })
+    r.onMessage('battleReady', () => {
+      if (epoch !== generation || page !== 'House' || mode !== 'menu' || table) return
+      mode = 'battle'
+      draw()
+    })
     r.onMessage('dashboard', (v: Dashboard) => {
       if (epoch !== generation || !me?.admin) return
       dashboard = v
@@ -374,6 +410,7 @@ async function connect() {
     })
     r.onMessage('account', (v: Account) => {
       if (epoch !== generation) return
+      if (page === 'Events' && me?.history[0]?.id !== v.history[0]?.id) activities.refresh()
       const unchanged = me && JSON.stringify(me) === JSON.stringify(v)
       me = v
       if (unchanged) return
@@ -383,8 +420,9 @@ async function connect() {
         scheduleDraw()
       }
     })
-    r.onMessage('lobby', (v: Lobby) => {
+    r.onMessage('lobby', ({ serverNow, ...v }: Lobby) => {
       if (epoch !== generation) return
+      if (serverNow) activities.sync(serverNow)
       if (lobby && JSON.stringify(lobby) === JSON.stringify(v)) return
       const first = !lobby
       lobby = v
@@ -480,12 +518,14 @@ async function connect() {
       if (epoch !== generation) return
       online = true
       if (page === 'Admin' && me?.admin) act({ type: 'dashboard' })
+      if (page === 'Events') activities.refresh()
       social.reconnected()
       state()
       remember(r!)
     })
     r.onLeave(() => reconnect(epoch))
     r.onError(() => notice('连接异常，请稍候'))
+    if (page === 'Events') activities.refresh()
   } catch (e) {
     if (epoch !== generation) return
     const error = e as { code?: number; message?: string }
@@ -510,6 +550,7 @@ async function connect() {
   }
 }
 async function logout() {
+  activities.reset()
   bannedUntil = undefined
   reportTab = false
   dashboard = null
@@ -546,8 +587,13 @@ function note(text: string) {
   if (n) n.textContent = text
   else notice(text)
 }
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && online && page === 'Events') activities.refresh()
+})
 document.addEventListener('input', (e) => {
   const input = e.target
+  if (page === 'Events' && (input instanceof HTMLInputElement || input instanceof HTMLSelectElement))
+    activities.input(input)
   if (!(input instanceof HTMLInputElement) || input.id !== 'mod-search') return
   let count = 0
   document.querySelectorAll<HTMLElement>('.mod-row[data-user]').forEach((row) => {
@@ -570,6 +616,11 @@ document.addEventListener('submit', async (e) => {
   submit.disabled = true
   try {
     if (bannedUntil) return
+    if (form.id === 'evt-redeem' || form.id === 'evt-editor') {
+      if (!online || !me) return notice('正在连接，请稍候')
+      activities.submit(form, me)
+      return
+    }
     if (form.id === 'moderate' && me?.admin && dashboard) {
       const action = submitModeration(form)
       if (action) {
@@ -660,6 +711,11 @@ document.addEventListener('click', async (e) => {
     n = Number(v),
     [x, y, z] = v.split(',')
   if (bannedUntil && a !== 'logout') return
+  if (a?.startsWith('evt-') && me && page === 'Events') {
+    if (!online) return notice('正在连接，请稍候')
+    activities.click(el, me, modal, draw)
+    return
+  }
   if (me?.admin && page === 'Admin') {
     if (a === 'adminReload') {
       act({ type: 'dashboard' })
@@ -713,6 +769,11 @@ document.addEventListener('click', async (e) => {
   }
   tap()
   switch (a) {
+    case 'battle':
+      shake(el)
+      if (activities.now() < BATTLE_AT) notice('多人战场将于北京时间 2027 年 1 月 1 日 08:00 开启')
+      else act({ type: 'battleEntry' })
+      break
     case 'help':
       modal(help())
       break
@@ -820,6 +881,7 @@ document.addEventListener('click', async (e) => {
       draw()
       break
     case 'page':
+      if (toast.textContent?.startsWith('多人战场将于')) toast.hidden = true
       if (v === 'House' && !table) mode = bay ? 'hide' : expedition ? 'horror' : 'menu'
       if (v === 'Admin') {
         if (!me?.admin) return
@@ -827,6 +889,7 @@ document.addEventListener('click', async (e) => {
       }
       page = v as Page
       draw()
+      if (page === 'Events') activities.refresh()
       if (page === 'Trophy' || page === 'History' || page === 'Users') act({ type: 'refresh' })
       break
     case 'open':

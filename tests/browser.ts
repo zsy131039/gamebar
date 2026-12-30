@@ -20,7 +20,8 @@ const vite = await createServer({
 await vite.listen()
 const smoke = process.argv.includes('--demo-check') || process.argv.includes('--check')
 const demo = !smoke && process.argv.includes('--demo')
-const moderation = process.argv.includes('--admin')
+const events = process.argv.includes('--events')
+const moderation = process.argv.includes('--admin') || events
 if (moderation) {
   await f.db.query('insert into gamebar_private.staff values ($1)', [f.ids[0]])
   await f.db.query("update public.profiles set username='admin' where user_id=$1", [f.ids[0]])
@@ -38,6 +39,7 @@ try {
     const email = (create ? 'new' : 'seat') + i + '@example.invalid'
     const context = await browser.newContext({
       viewport: demo ? null : { width, height: 900 },
+      timezoneId: events ? (i ? 'America/New_York' : 'Europe/London') : undefined,
       hasTouch: i === 1 && process.argv.includes('--bay'),
       ignoreHTTPSErrors: true,
     })
@@ -167,7 +169,98 @@ try {
   } else {
     const a = await player(0, 1366),
       b = await player(1, 390)
-    if (moderation) {
+    if (events) {
+      const jump = async (ms: number) => {
+        const real = Date.now
+        try {
+          Date.now = () => ms
+          f.hall.lobby()
+        } finally {
+          Date.now = real
+        }
+        await b.click('nav [data-value=House]')
+      }
+      for (const p of [a, b]) {
+        p.setDefaultTimeout(18000)
+        assert.equal(await p.locator('.me [data-value=Events]+[data-action=logout]').count(), 1)
+        assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      }
+      await jump(Date.parse('2026-12-31T00:00:00Z'))
+      await b.click('.battle.locked')
+      await b.locator('#toast').getByText(/2027/).waitFor()
+      await jump(Date.parse('2027-01-01T00:01:00Z'))
+      await b.locator('.battle:not(.locked)').waitFor()
+      const real = Date.now
+      try {
+        Date.now = () => Date.parse('2027-01-01T00:01:00Z')
+        await b.click('.battle:not(.locked)')
+        await b.locator('.arena-info').waitFor()
+        await b.screenshot({ path: '.test-output/battle-ready.png', fullPage: true })
+        await b.click('.arena-info .primary')
+      } finally {
+        Date.now = real
+      }
+      await b.click('.me [data-value=Events]')
+      await b.locator('.evt-empty').waitFor()
+      assert.equal(await b.locator('[data-action=evt-new]').count(), 0)
+      await a.click('nav [data-value=Admin]')
+      await a.getByText('活动管理', { exact: true }).click()
+      const save = async () => {
+        await a.click('#evt-editor .primary')
+        await a.locator('#evt-editor').waitFor({ state: 'hidden' })
+      }
+      await a.click('[data-action=evt-new][data-value=task]')
+      await a.fill('#evt-editor [name=title]', '暖冬签到')
+      await a.fill('#evt-editor [name=description]', '和朋友一起登岛，签到领取礼物。')
+      await a.fill('#evt-editor [name=points]', '30')
+      await a.click('#evt-editor summary')
+      await a.check('#evt-editor [name=items][value=wear01]')
+      await a.click('#evt-editor summary')
+      await a.selectOption('[name=metric]', 'checkin')
+      await a.click('[data-action=evt-add]')
+      await a.locator('[name=metric]').last().selectOption('win')
+      await a.locator('[data-action=evt-remove]').last().click()
+      const china = (ms: number) => new Date(Date.now() + 8 * 3600000 + ms).toISOString().slice(0, 19)
+      await a.fill('[name=starts]', china(13000))
+      await a.locator('dialog').evaluate((el) => (el.scrollTop = 0))
+      await a.screenshot({ path: '.test-output/event-edit.png' })
+      await save()
+      const countdown = b.locator('[data-countdown]')
+      const first = await countdown.innerText()
+      await b.screenshot({ path: '.test-output/event-locked.png', fullPage: true })
+      await b.waitForTimeout(1300)
+      assert.notEqual(await countdown.innerText(), first)
+      await b.locator('[data-action=evt-checkin]').waitFor()
+      await b.click('[data-action=evt-checkin]')
+      await b.click('[data-action=evt-claim]:enabled')
+      await b.locator('.evt-state').getByText('已领取', { exact: true }).waitFor()
+      assert.equal((await f.store.account(f.ids[1])).balance, 30)
+      assert((await f.store.account(f.ids[1])).shop.some((s) => s.id === 'wear01' && s.owned))
+      await a.click('[data-action=evt-edit]')
+      await a.fill('[name=title]', '暖冬签到 · 第二天')
+      await a.click('[data-action=evt-add]')
+      await save()
+      await b.getByText('暖冬签到 · 第二天').waitFor()
+      await a.click('[data-action=evt-new][data-value=code]')
+      await a.fill('#evt-editor [name=title]', '兑换测试')
+      await a.fill('[name=code]', 'SNOW-TEST')
+      await a.fill('[name=capacity]', '1')
+      await a.fill('#evt-editor [name=points]', '27')
+      await save()
+      await b.fill('[name=voucher]', 'snow-test')
+      await b.click('#evt-redeem button')
+      await b.locator('.strip b').getByText('57', { exact: true }).waitFor()
+      await b.click('[data-action=evt-tab][data-value=history]')
+      await b.getByText('兑换测试').waitFor()
+      await a.click('[data-action=evt-tab][data-value=task]')
+      await a.screenshot({ path: '.test-output/events.png', fullPage: true })
+      for (const w of [320, 390, 760, 851, 900, 1050, 1100, 1250]) {
+        await a.setViewportSize({ width: w, height: 900 })
+        assert(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '活动页溢出 ' + w)
+      }
+      assert.deepEqual(errors, [])
+      console.log('活动管理、倒计时、在线开场、签到、发奖、修改与兑换、战场入口和响应式布局通过')
+    } else if (moderation) {
       assert.equal(await b.locator('nav [data-value=Admin]').count(), 0)
       await a.click('nav [data-value=Admin]')
       const target = f.ids[1]

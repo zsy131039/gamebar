@@ -1,0 +1,761 @@
+/* 活动入口与战场卡片沿用大厅的玻璃高光。 */
+#app .me .event-link {
+  white-space: nowrap;
+  flex: none;
+  color: #fffce1;
+  border: 1px solid #d8f7ff73;
+  box-shadow:
+    0 1px 3px #07376455,
+    inset 0 1px 0 #fff7;
+  background: linear-gradient(#f9ffff2b, #a7e3ff12 49%, #234f8426 50%, #53dbff42);
+  text-shadow: 0 1px 2px #00325c;
+  padding: 8px 10px;
+}
+#app .me .event-link svg {
+  color: #ffe18b;
+  filter: drop-shadow(0 1px 1px #234);
+}
+#app .me .event-link:is(.active, :hover) {
+  background: linear-gradient(#8ae3ff99, #4a95bd8f 48%, #184d82 50%, #15b5cc);
+  border-color: #c4faff;
+}
+#app header .me {
+  gap: 5px;
+}
+#app header .me button {
+  flex-shrink: 0;
+}
+#app .modes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 17px;
+}
+#app .modes .cover {
+  height: clamp(142px, 14vw, 184px);
+}
+#app .modes .mode-info {
+  padding: 17px 12px 13px;
+}
+#app .modes .mode-info > span {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arena {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#app .mode.battle {
+  background: linear-gradient(150deg, #fff6d0dd, #c2edcfce 60%, #e8fff1);
+}
+#app .battle .mode-info b {
+  background: linear-gradient(#98cd79, #589946 49%, #397d39 51%, #63b55b);
+  border-color: #346a3c;
+}
+#app .battle.locked {
+  background: linear-gradient(142deg, #f6f7faad, #bac5d0e5 41%, #c1cdddcc 42%, #e6eaeeee);
+  filter: grayscale(1);
+  border-color: #fff9;
+}
+#app .battle.locked:hover {
+  filter: grayscale(1) brightness(1.05);
+}
+#app .locked .cover > .arena {
+  opacity: 0.81;
+  filter: brightness(0.87);
+}
+#app .locked .cover .arena-lock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #17335245;
+  z-index: 1;
+}
+.arena-lock svg {
+  width: 56px;
+  height: 56px;
+  color: #fff;
+  filter: drop-shadow(0 2px 3px #123);
+  stroke-width: 1.65;
+}
+#app .arena-info {
+  padding: 9px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  margin-top: 20px;
+}
+.arena-info > div {
+  min-width: 0;
+}
+.arena-info svg.arena {
+  border-radius: 9px;
+}
+.arena-info > section {
+  padding: 22px;
+}
+#app .evt-page .heading h2 {
+  margin: 0;
+}
+#app .evt-gift {
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 170px 1fr minmax(320px, 46%);
+  padding: 26px 4% 26px 2%;
+  gap: 21px;
+  min-height: 184px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 16% 95%, #fcffff 1%, transparent 39%),
+    linear-gradient(
+      117deg,
+      #7cc8ffc7 3%,
+      #c3efffe8 39%,
+      #f6ffffbc 39.2%,
+      #ceeeffb8 58%,
+      #fff6 58.2%,
+      #dff4fff7
+    ),
+    linear-gradient(#ffffff40, #a6defbca);
+}
+#app .evt-gift::after {
+  content: '';
+  position: absolute;
+  left: -10%;
+  top: 63%;
+  width: 95%;
+  height: 90%;
+  border-radius: 100%;
+  transform: rotate(-6deg);
+  border: 1px solid #fff9;
+  box-shadow:
+    0 -7px #ffffff29,
+    0 -12px #5bb5e313;
+  pointer-events: none;
+}
+.evt-gift > * {
+  z-index: 1;
+}
+.evt-page #evt-redeem > div,
+.evt-between,
+.evt-toolbar,
+.evt-toolbar > div,
+.evt-actions,
+.evt-history article,
+.evt-rewards,
+.evt-rewards span,
+.evt-switch,
+.evt-products label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#app #evt-redeem > div {
+  padding: 6px;
+  background: #4179a43b;
+  box-shadow:
+    inset 0 1px 4px #0b47647a,
+    0 1px #fff;
+  border-radius: 10px;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+#evt-redeem input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+}
+#evt-redeem button {
+  height: 44px;
+  min-width: 104px;
+  white-space: nowrap;
+}
+.evt-page small,
+#evt-editor small {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #325676;
+}
+.evt-page .evt-caption small,
+.evt-page .evt-state {
+  display: inline-flex;
+  border-radius: 20px;
+  border: 1px solid #6daacb;
+  padding: 3px 11px;
+  background: linear-gradient(#ffffffeb, #ceedff);
+  color: #19517a;
+  font-size: 13px;
+  font-weight: 600;
+}
+#app .evt-caption h3 {
+  margin: 6px 0;
+  font-size: 29px;
+  color: #093662;
+  text-shadow: 0 1px white;
+}
+.evt-caption p {
+  margin: 2px 0;
+  color: #31587a;
+  font-size: 15px;
+}
+.evt-error {
+  color: #a02919;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 7px 0;
+}
+.evt-error:empty {
+  display: none;
+}
+/* 双层礼盒、丝带和高光 */
+.present {
+  position: relative;
+  width: 126px;
+  height: 131px;
+  margin: 0 auto;
+  transform: rotate(-9deg);
+  filter: drop-shadow(1px 9px 5px #1246745c);
+}
+.present i,
+.present b {
+  position: absolute;
+  bottom: 6px;
+  left: 11px;
+  right: 11px;
+  height: 71px;
+  border-radius: 6px 6px 10px 10px;
+  background: linear-gradient(90deg, #ca323c, #f04d57 18%, #fe6162 68%, #da2630 85%, #ac1025);
+  box-shadow:
+    inset 2px -3px 4px #a60824,
+    inset 5px 12px 4px #9e173d88;
+  border: 1px solid #a22636;
+}
+.present i:before,
+.present b:before {
+  content: '';
+  position: absolute;
+  left: 36%;
+  width: 22%;
+  height: 100%;
+  background: linear-gradient(90deg, #f99c04, #ffdb37 28%, #fff797 72%, #ffa002);
+  box-shadow: 1px 0 2px #9118;
+}
+.present b {
+  height: 31px;
+  left: 3px;
+  right: 3px;
+  bottom: 65px;
+  border-radius: 7px;
+  background: linear-gradient(167deg, #ffaaa1, #ff5e69 48%, #eb2b3b 50%, #ae172a);
+  box-shadow:
+    inset 0 2px 2px #ffe5d7,
+    0 3px 3px #8117;
+}
+.present em:before,
+.present em:after {
+  content: '';
+  position: absolute;
+  width: 40px;
+  height: 22px;
+  top: 4px;
+  left: 12px;
+  transform: rotate(21deg);
+  border: 9px solid #ffcc28;
+  box-shadow:
+    inset 0 3px 4px #ad610d,
+    0 2px 1px #b25f17,
+    inset 2px -2px 0 #fff7a5;
+  border-radius: 90px 80px 0 75px;
+  background: linear-gradient(#dc8005, #ffdd64);
+}
+.present em:after {
+  left: 55px;
+  transform: scaleX(-1) rotate(21deg);
+}
+.present:before,
+.present:after {
+  content: '✦';
+  position: absolute;
+  top: 12px;
+  left: -12px;
+  font: 29px/1 serif;
+  color: #fffbd9;
+  text-shadow:
+    0 0 3px #ffae00,
+    0 0 9px white;
+}
+.present:after {
+  top: 87px;
+  left: 122px;
+  font-size: 36px;
+}
+.evt-toolbar,
+.evt-between,
+.evt-history article {
+  justify-content: space-between;
+}
+.evt-toolbar {
+  flex-wrap: wrap;
+  margin: 24px 0 17px;
+}
+.evt-toolbar > div,
+.evt-actions,
+.evt-rewards {
+  flex-wrap: wrap;
+}
+.evt-page .evt-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+}
+#app .evt-tile {
+  padding: 22px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+#app .evt-tile h3 {
+  font-size: 22px;
+  margin: 2px 0;
+}
+.evt-tile p {
+  white-space: pre-wrap;
+  margin: 2px 0;
+}
+.evt-tile ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evt-tile li {
+  padding: 9px 0;
+  border-top: 1px solid #76b5d577;
+  font-size: 14px;
+}
+.evt-tile li strong {
+  white-space: nowrap;
+}
+.evt-tile li.reached strong {
+  color: #176442;
+}
+.evt-tile progress {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  height: 8px;
+  border: 0;
+  border-radius: 20px;
+  background: #bdd9ed;
+  overflow: hidden;
+  accent-color: #008bbe;
+}
+.evt-tile progress::-webkit-progress-bar {
+  background: #bdd9ed;
+}
+.evt-tile progress::-webkit-progress-value {
+  background: linear-gradient(#4ee8ff, #0094ca 52%, #1ab5ed);
+}
+.evt-tile .reached progress::-webkit-progress-value {
+  background: linear-gradient(#90d75b, #309832 53%, #72d854);
+}
+.evt-actions {
+  justify-content: flex-end;
+  margin-top: auto;
+}
+.evt-rewards {
+  gap: 6px;
+  margin: 9px 0;
+}
+.evt-rewards span {
+  padding: 4px 9px;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #164673;
+  background: #effaffcf;
+  border: 1px solid #8dbcd8;
+  box-shadow: 0 1px #fff;
+  border-radius: 6px;
+  gap: 5px;
+}
+.evt-rewards span svg {
+  color: #c27a00;
+}
+.evt-rewards span i :is(img, svg, .avatar, .dye) {
+  display: block;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+.evt-rewards span .dye {
+  padding: 0;
+  border-radius: 50%;
+}
+#app .evt-empty {
+  padding: 50px 10px;
+  text-align: center;
+  font-size: 17px;
+  margin: 0;
+  color: #335679;
+}
+.evt-empty svg {
+  width: 36px;
+  height: 36px;
+  display: block;
+  margin: 0 auto 12px;
+}
+.evt-page .evt-zone {
+  display: block;
+  color: #fff;
+  text-align: right;
+  text-shadow: 0 1px 3px #003159;
+  margin-top: 16px;
+}
+.evt-history {
+  padding: 5px 24px;
+}
+.evt-history article {
+  flex-wrap: wrap;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.evt-history article + article {
+  border-top: 1px solid #5281a366;
+}
+.evt-history small {
+  display: block;
+  margin-top: 5px;
+}
+
+#app .paper.evt-future {
+  background:
+    linear-gradient(130deg, #ced7e05c, transparent 42%, #ffffff1c 42.3%, transparent 66%),
+    linear-gradient(160deg, #717b86ee, #444e59f0);
+  min-height: 300px;
+  color: white;
+  position: relative;
+  overflow: hidden;
+}
+#app .evt-grid:has(.evt-future) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+}
+#app .paper.evt-tile.evt-future {
+  width: min(100%, 380px);
+  min-height: 330px;
+  align-self: start;
+  aspect-ratio: 1;
+}
+#app .paper.evt-tile.evt-future h3,
+.evt-future small {
+  color: #fff;
+  text-shadow: 0 1px 3px #263039;
+}
+.evt-future .evt-state {
+  background: #29333d63;
+  color: white;
+  border-color: #ffffff7a;
+}
+.evt-future > small {
+  text-align: center;
+}
+.evt-watch {
+  position: relative;
+  min-height: 176px;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  flex: 1;
+}
+.evt-watch > svg {
+  position: absolute;
+  width: 174px;
+  height: 174px;
+  opacity: 0.47;
+  filter: drop-shadow(0 3px 4px #22394699);
+}
+.evt-watch > div {
+  text-align: center;
+  z-index: 1;
+  text-shadow: 0 2px 5px #000;
+  padding: 7px 16px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, transparent, #25344088 20% 80%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.evt-watch strong {
+  display: block;
+  font-size: clamp(23px, 2.3vw, 31px);
+  letter-spacing: 0.04em;
+}
+.evt-minute,
+.evt-second {
+  transform-origin: center;
+  animation: evt-clock 60s linear infinite;
+}
+.evt-minute {
+  animation-duration: 3600s;
+  animation-delay: -540s;
+}
+@keyframes evt-clock {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .evt-watch path {
+    animation: none;
+  }
+}
+dialog:has(#evt-editor) {
+  width: min(690px, 96vw);
+  padding: 26px;
+  color: #163b59;
+}
+#evt-editor {
+  display: grid;
+  gap: 11px;
+}
+#evt-editor :is(input, textarea, select, label) {
+  margin: 0;
+}
+#evt-editor textarea {
+  height: 64px;
+}
+#evt-editor h2 {
+  margin: 0 42px 4px 0;
+}
+#evt-editor label:not(.evt-switch, .evt-products label) {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#evt-editor :is(input, select, textarea) {
+  min-width: 0;
+  width: 100%;
+  padding: 8px 9px;
+  font-size: 15px;
+}
+#evt-editor textarea {
+  border: 1px solid #8cb4ce;
+  border-radius: 6px;
+  resize: vertical;
+  font-family: inherit;
+}
+#evt-editor fieldset {
+  min-width: 0;
+  padding: 11px 13px;
+  border-radius: 8px;
+  border: 1px solid #79abc9;
+  display: grid;
+  gap: 8px;
+}
+#evt-editor legend {
+  padding: 0 7px;
+  font-weight: 700;
+}
+.evt-pair,
+.evt-criteria,
+.evt-products {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.evt-criteria {
+  grid-template-columns: 1fr 1fr 90px;
+  margin-top: 6px;
+}
+.evt-task {
+  padding: 12px;
+  border-radius: 8px;
+  background: #b9d8e858;
+  border: 1px solid #75a3b87a;
+}
+.evt-between button {
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 6px 10px;
+}
+#evt-editor input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+#evt-editor summary {
+  padding: 7px 0;
+  cursor: pointer;
+  color: #094b7c;
+  font-weight: 600;
+}
+.evt-products {
+  max-height: 206px;
+  overflow-y: auto;
+}
+.evt-products label {
+  padding: 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+@media (max-width: 1210px) and (min-width: 851px) {
+  #app header .wrap {
+    gap: 6px;
+    width: 96%;
+  }
+  #app header nav {
+    gap: 1px;
+  }
+  #app header .me b {
+    max-width: 4em;
+  }
+  #app header nav button,
+  #app header .wrap .quiet {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 1060px) and (min-width: 851px) {
+  #app header .wrap .me b {
+    display: none;
+  }
+  #app header .brand {
+    font-size: 22px;
+    gap: 5px;
+  }
+  #app header .brand svg {
+    width: 34px;
+    height: 34px;
+  }
+  #app header nav button {
+    padding-inline: 4px;
+  }
+  #app header .me {
+    gap: 1px;
+  }
+}
+@media (max-width: 980px) {
+  #app .modes {
+    grid-template-columns: 1fr 1fr;
+  }
+  #app .modes .cover {
+    height: clamp(156px, 24vw, 215px);
+  }
+  #app .evt-gift {
+    grid-template-columns: 112px 1fr;
+    gap: 9px;
+    padding: 20px 25px;
+  }
+  #evt-redeem {
+    grid-column: 1/-1;
+  }
+  .present {
+    transform: rotate(-9deg) scale(0.72);
+    margin: -9px;
+  }
+}
+@media (max-width: 760px) {
+  #app .modes {
+    grid-template-columns: 1fr;
+  }
+  #app .modes .mode-info {
+    padding: 14px 11px 15px;
+  }
+  #app .modes .cover {
+    height: clamp(147px, 43vw, 215px);
+  }
+  #app .arena-info {
+    grid-template-columns: 1fr;
+  }
+  #app .evt-grid {
+    grid-template-columns: 1fr;
+  }
+  #app .evt-tile {
+    padding: 17px;
+  }
+  .evt-pair {
+    grid-template-columns: 1fr;
+  }
+  .evt-toolbar > div {
+    gap: 7px;
+  }
+  .evt-toolbar button {
+    font-size: 14px;
+    padding: 10px 11px;
+  }
+  dialog:has(#evt-editor) {
+    padding: 18px 13px;
+  }
+  #evt-editor fieldset {
+    padding: 7px;
+  }
+  #evt-editor .evt-task {
+    padding: 8px;
+  }
+  #evt-editor .evt-criteria {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 60px;
+    gap: 5px;
+  }
+  #evt-editor .evt-criteria :is(select, input) {
+    padding: 7px 3px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 540px) {
+  #app header .me {
+    gap: 1px;
+  }
+  #app header .me b {
+    display: none;
+  }
+  #app header .me .quiet,
+  #app header .me .event-link {
+    padding-inline: 7px;
+  }
+  #app header .wrap .me button svg {
+    height: 1.16em;
+    width: 1.16em;
+  }
+  #app .evt-gift {
+    padding: 14px;
+    grid-template-columns: 78px 1fr;
+  }
+  .present {
+    transform: rotate(-9deg) scale(0.55);
+    margin: -17px -25px;
+  }
+  #app .evt-caption h3 {
+    font-size: 23px;
+  }
+  .evt-caption p {
+    font-size: 13px;
+  }
+  .evt-rewards {
+    gap: 5px;
+  }
+  #evt-redeem button {
+    padding: 8px 9px;
+    min-width: 74px;
+  }
+  #evt-redeem input {
+    padding: 8px;
+    font-size: 15px;
+  }
+  .evt-toolbar button {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 360px) {
+  #app header .brand {
+    font-size: 19px;
+    gap: 4px;
+  }
+  #app header .brand svg {
+    width: 31px;
+  }
+  #app header .me .quiet,
+  #app header .me .event-link {
+    padding-inline: 4px;
+  }
+}

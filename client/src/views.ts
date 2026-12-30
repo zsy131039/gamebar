@@ -27,6 +27,7 @@ export const nav = {
   History: '记录',
   Settings: '设置',
   Admin: '管理',
+  Events: '活动',
 } as const
 export type Page = keyof typeof nav
 export const rules = {
@@ -54,12 +55,17 @@ export function login(signup: boolean) {
 }
 export function shell(me: Account, page: Page, lobby: Lobby | null) {
   return `<header><div class="wrap">${brand}<nav>${(Object.keys(nav) as Page[])
-    .filter((n) => n !== 'Admin' || me.admin)
+    .filter((n) => n !== 'Events' && (n !== 'Admin' || me.admin))
     .map((n) =>
-      button('page', icon(n === 'Admin' ? 'ShieldCheck' : n) + nav[n], page === n ? 'active' : '', n),
+      button(
+        'page',
+        icon(n === 'Admin' ? 'ShieldCheck' : n === 'Events' ? 'Gift' : n) + nav[n],
+        page === n ? 'active' : '',
+        n,
+      ),
     )
     .join('')}</nav>
- <div class="me">${button('page', avatar(me.look) + '<b>' + esc(me.name) + '</b>', 'quiet', 'Settings')}${button('logout', icon('LogOut'), 'quiet')}</div></div></header>
+ <div class="me">${button('page', avatar(me.look) + '<b>' + esc(me.name) + '</b>', 'quiet', 'Settings')}${button('page', icon('Gift') + '活动', 'event-link ' + (page === 'Events' ? 'active' : 'quiet'), 'Events')}${button('logout', icon('LogOut'), 'quiet')}</div></div></header>
  <main class="wrap home"><section class="strip"><div>${avatar(me.look)}<strong>${esc(me.name)}</strong> ${me.badge ? '<em>' + esc(me.badge) + '</em>' : ''}</div>
  <div><span>${icon('Coins')} 积分 <b>${me.balance}</b></span><span>${icon('ShieldCheck')} 信誉 <b>${me.rep}</b></span></div></section>
  <div id="view"></div></main>`

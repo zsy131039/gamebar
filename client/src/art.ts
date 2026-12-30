@@ -32,6 +32,11 @@ import {
   Volume2,
   VolumeX,
   Gamepad2,
+  Gift,
+  Ticket,
+  CalendarDays,
+  Swords,
+  Trash2,
 } from 'lucide'
 import type { Look } from '../../shared/src/protocol.ts'
 const icons = {
@@ -66,6 +71,11 @@ const icons = {
   Volume2,
   VolumeX,
   Gamepad2,
+  Gift,
+  Ticket,
+  CalendarDays,
+  Swords,
+  Trash2,
 }
 export function icon(n: keyof typeof icons) {
   return createElement(icons[n]).outerHTML

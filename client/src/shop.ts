@@ -17,7 +17,7 @@ const tabs: Record<string, string[]> = {
   我的: [],
 }
 const clothing = (s: Item) => s.kind !== 'model' && s.kind !== 'skin'
-function thumbnail(s: Item, model: string, me: Account) {
+export function thumbnail(s: Item, model: string, me: Account) {
   if (s.kind === 'skin')
     return (
       '<span class="dye" style="background:' +
